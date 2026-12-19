@@ -1,0 +1,2896 @@
+{
+"modules": [
+{
+"code": "01",
+"name": "Tổng quan điều hành",
+"actors": "CEO, COO",
+"invariant": "Dữ liệu đã xác minh; không có dữ liệu khác với 0; mỗi chỉ số có định nghĩa, nguồn, kỳ, đơn vị, trạng thái và thời điểm cập nhật.",
+"tables": "metric_definitions, metric_samples, dashboard_widgets, forecasts",
+"fixture": "Chỉ số doanh thu 18,6 tỷ và nguồn đối soát có 3 đơn vị",
+"uat": "Filter kỳ/thương hiệu, drill xuống nguồn, kiểm tổng đúng; mất đồng bộ hiển thị stale, không hiện 0."
+},
+{
+"code": "02",
+"name": "Chiến lược",
+"actors": "CEO, COO",
+"invariant": "Chiến lược đã phê duyệt bất biến; mọi thay đổi tạo phiên bản mới có lý do, người duyệt và hiệu lực.",
+"tables": "strategy_versions, strategic_pillars, strategic_goals, initiatives, milestones",
+"fixture": "Tầm nhìn 3 và 10 năm, bản chiến lược A đang hiệu lực",
+"uat": "Tạo B, review diff, duyệt; A còn lịch sử, B hiệu lực đúng kỳ, link mục tiêu không mồ côi."
+},
+{
+"code": "03",
+"name": "OKRs",
+"actors": "CEO, COO, trưởng phòng, nhân viên",
+"invariant": "Không tự quy đổi OKRs thành lương. KR định lượng có hướng tăng/giảm, baseline/target/unit; KR milestone có rubric. Tiến độ và điểm cuối kỳ phân biệt.",
+"tables": "okr_cycles, objectives, key_results, okr_links, checkins, kr_scores",
+"fixture": "KR baseline 60%, target 95%, actual 85%; KR giảm baseline 10, target 5",
+"uat": "Check-in, tính raw progress 71,43% cho KR tăng; khóa khi đóng kỳ, không đổi target trái quyền."
+},
+{
+"code": "04",
+"name": "Công việc",
+"actors": "Mọi nhân viên theo phạm vi",
+"invariant": "Mỗi task có đúng một accountable owner; contributor khác owner. Trạng thái hoàn thành chỉ sau nghiệm thu hoặc quy tắc miễn nghiệm thu được cấu hình.",
+"tables": "tasks, task_assignees, task_dependencies, task_comments, task_evidence, task_reviews, task_templates",
+"fixture": "Task từ kết luận họp, deadline ngày 15, reviewer khác owner",
+"uat": "Assign, accept, submit thiếu evidence bị chặn, return, bổ sung, complete; retry không trùng."
+},
+{
+"code": "05",
+"name": "Dự án",
+"actors": "COO, sponsor, project manager",
+"invariant": "Dự án có sponsor, PM, baseline; điều chỉnh phạm vi hoặc chi phí phải được duyệt theo ma trận.",
+"tables": "projects, project_members, wbs_items, project_milestones, project_budgets, project_changes, project_reviews",
+"fixture": "Dự án 3 milestone, WBS 5 việc, một dependency trễ",
+"uat": "Gantt baseline còn nguyên, tạo change request; chỉ close khi nghiệm thu đủ."
+},
+{
+"code": "06",
+"name": "Phòng ban",
+"actors": "COO, trưởng phòng",
+"invariant": "11 đơn vị MARIA; Lab độc lập báo cáo TGĐ; COO điều phối theo phân quyền được duyệt, không tự sửa cơ cấu.",
+"tables": "departments, department_charters, org_memberships, department_plans, department_reviews",
+"fixture": "COO xem 11 đơn vị, trưởng Lab chỉ scope được cấp",
+"uat": "Lab report-to TGĐ; trưởng phòng không đọc hồ sơ khác phòng; tổng dashboard khớp nguồn."
+},
+{
+"code": "07",
+"name": "Kế hoạch liên phòng",
+"actors": "COO, trưởng phòng",
+"invariant": "Một kế hoạch hiệu lực mỗi đơn vị/kỳ/loại; thay đổi upstream tạo thông báo ảnh hưởng, không tự sửa kế hoạch downstream.",
+"tables": "plans, plan_versions, plan_items, coordination_requests, raci_assignments, sla_policies",
+"fixture": "Kinh doanh tăng nhu cầu, kế hoạch sản xuất phụ thuộc",
+"uat": "Update upstream tạo yêu cầu phối hợp, không sửa kế hoạch downstream; SLA chuyển cấp đúng."
+},
+{
+"code": "08",
+"name": "Cuộc họp và quyết định",
+"actors": "BGĐ, quản lý, thư ký",
+"invariant": "Biên bản và quyết định được xác nhận trước giao việc; ghi âm/transcript chỉ khi có quyền và thông báo phù hợp.",
+"tables": "meetings, meeting_attendees, agendas, meeting_minutes, decisions, decision_actions",
+"fixture": "Họp tuần, hai action, một quyết định cần xác nhận",
+"uat": "Biên bản draft không giao việc; sau confirm preview tạo đúng hai task, retry không thêm."
+},
+{
+"code": "09",
+"name": "Báo cáo",
+"actors": "COO, Tài chính, trưởng phòng",
+"invariant": "Mọi báo cáo giữ snapshot nguồn, định nghĩa, kỳ, freshness, người xác nhận; không lấy dữ liệu stale làm mới.",
+"tables": "report_templates, report_schedules, report_runs, report_sections, report_submissions",
+"fixture": "Báo cáo tuần có một nguồn thiếu dữ liệu",
+"uat": "Hiện missing và ngăn publish nếu required; sau reconcile, export cùng snapshot."
+},
+{
+"code": "10",
+"name": "Phê duyệt",
+"actors": "CEO, COO, cấp được ủy quyền",
+"invariant": "Không tự duyệt yêu cầu của chính mình nếu policy cấm; quyền theo loại, hạn mức, đơn vị, hiệu lực; quyết định không đồng nghĩa thanh toán.",
+"tables": "approval_types, approval_policies, approval_requests, approval_steps, approval_actions, delegations",
+"fixture": "Yêu cầu mua giả lập trong ngân sách và ngoài ngân sách",
+"uat": "Routing theo policy phiên bản, self-approve bị chặn, concurrent approve chỉ một lần."
+},
+{
+"code": "11",
+"name": "Rủi ro cảnh báo",
+"actors": "COO, trưởng phòng, risk owner",
+"invariant": "Risk register là nguy cơ; alert là tín hiệu; incident là việc đã xảy ra. Không gộp ba đối tượng. Alert quan trọng không tắt bởi điểm tổng hợp.",
+"tables": "risk_register, risk_assessments, alert_rules, alerts, alert_actions, mitigations",
+"fixture": "Rule tồn kho dưới ngưỡng giả lập, hai event giống nhau",
+"uat": "Chỉ một alert, ack và escalation đúng SLA; critical không bị health score che; stale tạo data-quality alert."
+},
+{
+"code": "12",
+"name": "Sự cố và cải tiến",
+"actors": "COO, QAQC, trưởng phòng",
+"invariant": "Không tự giải phóng lô hàng. Nghiệp vụ QAQC ở hệ thống nguồn; Command Center theo dõi trách nhiệm và evidence.",
+"tables": "incidents, incident_events, root_causes, capa_actions, improvements, improvement_reviews",
+"fixture": "Khiếu nại chất lượng một lô, CAPA chưa có evidence",
+"uat": "Contain, RCA, CAPA, verifier xác nhận; không close khi thiếu bằng chứng, không giải phóng lô."
+},
+{
+"code": "13",
+"name": "Tài chính quản trị",
+"actors": "CEO, COO, Tài chính và người đã cấp quyền",
+"invariant": "Chỉ đọc/tổng hợp hệ thống kế toán; không tạo bút toán, không chuyển tiền; tiền VND decimal; dữ liệu đối soát và quyền theo cost center.",
+"tables": "finance_snapshots, cash_forecasts, budget_snapshots, receivable_snapshots, profitability_facts",
+"fixture": "Số dư 8,4 tỷ, dự báo tuần 3 dưới ngưỡng giả lập",
+"uat": "Cash opening/in/out/closing khớp; không có COGS không tính margin, không phát sinh bút toán."
+},
+{
+"code": "14",
+"name": "Hiệu suất quản lý",
+"actors": "CEO, COO, HR, quản lý theo phạm vi",
+"invariant": "Không quyết định lương hoặc nhân sự tự động. Rubric, trọng số, quyền phản hồi và review của con người bắt buộc.",
+"tables": "manager_profiles, evaluation_cycles, evaluation_rubrics, assessments, development_plans, feedback",
+"fixture": "Kỳ review trưởng phòng, rubric 6 nhóm, một tiêu chí thiếu evidence",
+"uat": "Hiện chưa đủ dữ liệu; reviewer ghi lý do và phản hồi, không tự ảnh hưởng lương."
+},
+{
+"code": "15",
+"name": "Quy trình tri thức",
+"actors": "Mọi nhân viên theo quyền",
+"invariant": "Chỉ bản đã ban hành và hiệu lực là mặc định; bản nháp, hợp đồng, công thức Lab không được tự đưa vào AI.",
+"tables": "documents, document_versions, document_permissions, acknowledgements, knowledge_chunks",
+"fixture": "SOP mua hàng bản 1 hết hiệu lực, bản 2 đã duyệt",
+"uat": "Search ưu tiên bản 2; bản 1 chỉ lịch sử; AI không lộ tài liệu Lab bị hạn chế."
+},
+{
+"code": "16",
+"name": "Trợ lý AI",
+"actors": "CEO, COO, nhân viên theo quyền",
+"invariant": "AI chỉ đọc nguồn được cấp quyền, tạo nháp có xác nhận; không tự phê duyệt, trả tiền, thay công thức hoặc quyết định nhân sự.",
+"tables": "ai_sessions, ai_messages, ai_sources, ai_tool_calls, ai_feedback, ai_model_configs",
+"fixture": "Câu hỏi doanh thu và văn bản có prompt injection",
+"uat": "Read-only query đúng scope; câu trả lời có nguồn; tool unauthorized bị deny; draft action cần xác nhận."
+},
+{
+"code": "17",
+"name": "Thông báo",
+"actors": "Mọi vai trò",
+"invariant": "Thông báo không đồng nghĩa đã xử lý. Dedupe theo event/user/channel; critical không được âm thầm tắt.",
+"tables": "notifications, notification_preferences, delivery_attempts, notification_acks",
+"fixture": "Task assigned event retry hai lần, thông báo critical",
+"uat": "Dedupe inbox, unread khác ack, quiet hours không tắt critical trừ policy đã duyệt."
+},
+{
+"code": "18",
+"name": "Quản trị hệ thống",
+"actors": "IT admin, security admin, data steward",
+"invariant": "Deny by default; audit append-only; IT admin không mặc định có quyền dữ liệu nghiệp vụ. Không dùng dữ liệu production trong demo.",
+"tables": "users, roles, permissions, role_bindings, integrations, sync_runs, audit_logs, backups",
+"fixture": "User bị disable, connector lỗi, hai người thuộc hai org",
+"uat": "Session revoke, cross-org deny, retry sync không trùng, audit redacted; test restore trên staging."
+}
+],
+"screens": [
+{
+"id": "UI-01-01",
+"name": "Tổng quan CEO",
+"route": "/dashboard/ceo",
+"cc": [
+"CC01.01",
+"CC01.02",
+"CC01.07",
+"CC01.08",
+"CC01.11",
+"CC01.12"
+]
+},
+{
+"id": "UI-01-02",
+"name": "Trung tâm COO",
+"route": "/dashboard/coo",
+"cc": [
+"CC01.01",
+"CC01.03",
+"CC01.07",
+"CC01.09"
+]
+},
+{
+"id": "UI-01-03",
+"name": "Dashboard phòng ban",
+"route": "/dashboard/departments/:id",
+"cc": [
+"CC01.04",
+"CC01.07",
+"CC01.09"
+]
+},
+{
+"id": "UI-01-04",
+"name": "Phân tích kênh và thương hiệu",
+"route": "/dashboard/commercial",
+"cc": [
+"CC01.05",
+"CC01.06",
+"CC01.08",
+"CC01.09"
+]
+},
+{
+"id": "UI-01-05",
+"name": "Tùy chỉnh dashboard và sức khỏe",
+"route": "/dashboard/settings",
+"cc": [
+"CC01.10",
+"CC01.11",
+"CC01.12"
+]
+},
+{
+"id": "UI-02-01",
+"name": "Bản đồ chiến lược",
+"route": "/strategy/map",
+"cc": [
+"CC02.01",
+"CC02.02",
+"CC02.03",
+"CC02.04",
+"CC02.05"
+]
+},
+{
+"id": "UI-02-02",
+"name": "Danh mục mục tiêu và sáng kiến",
+"route": "/strategy/goals",
+"cc": [
+"CC02.02",
+"CC02.04",
+"CC02.05",
+"CC02.06",
+"CC02.07",
+"CC02.08"
+]
+},
+{
+"id": "UI-02-03",
+"name": "Phiên bản và review chiến lược",
+"route": "/strategy/reviews",
+"cc": [
+"CC02.09",
+"CC02.10"
+]
+},
+{
+"id": "UI-03-01",
+"name": "Cây mục tiêu toàn công ty",
+"route": "/okrs/tree",
+"cc": [
+"CC03.01",
+"CC03.03",
+"CC03.04",
+"CC03.05",
+"CC03.06"
+]
+},
+{
+"id": "UI-03-02",
+"name": "Chi tiết Objective và check-in",
+"route": "/okrs/objectives/:id",
+"cc": [
+"CC03.02",
+"CC03.08",
+"CC03.09",
+"CC03.11",
+"CC03.12",
+"CC03.13"
+]
+},
+{
+"id": "UI-03-03",
+"name": "Đăng ký OKRs",
+"route": "/okrs/new",
+"cc": [
+"CC03.02",
+"CC03.03",
+"CC03.04",
+"CC03.05",
+"CC03.07"
+]
+},
+{
+"id": "UI-03-04",
+"name": "Review và kết thúc chu kỳ",
+"route": "/okrs/review",
+"cc": [
+"CC03.01",
+"CC03.07",
+"CC03.10",
+"CC03.14"
+]
+},
+{
+"id": "UI-04-01",
+"name": "Công việc của tôi",
+"route": "/tasks/my",
+"cc": [
+"CC04.01",
+"CC04.02",
+"CC04.03",
+"CC04.04",
+"CC04.07",
+"CC04.09",
+"CC04.14"
+]
+},
+{
+"id": "UI-04-02",
+"name": "Kanban công việc",
+"route": "/tasks/board",
+"cc": [
+"CC04.06",
+"CC04.08",
+"CC04.09",
+"CC04.10",
+"CC04.14",
+"CC04.15"
+]
+},
+{
+"id": "UI-04-03",
+"name": "Chi tiết và nghiệm thu",
+"route": "/tasks/:id",
+"cc": [
+"CC04.03",
+"CC04.05",
+"CC04.06",
+"CC04.08",
+"CC04.10",
+"CC04.11",
+"CC04.12",
+"CC04.13",
+"CC04.15"
+]
+},
+{
+"id": "UI-04-04",
+"name": "Tạo công việc định kỳ",
+"route": "/tasks/new",
+"cc": [
+"CC04.01",
+"CC04.02",
+"CC04.04",
+"CC04.05",
+"CC04.07",
+"CC04.15"
+]
+},
+{
+"id": "UI-04-05",
+"name": "Lịch công việc",
+"route": "/tasks/calendar",
+"cc": [
+"CC04.04",
+"CC04.07",
+"CC04.08",
+"CC04.09",
+"CC04.12"
+]
+},
+{
+"id": "UI-05-01",
+"name": "Danh mục dự án",
+"route": "/projects",
+"cc": [
+"CC05.01",
+"CC05.02",
+"CC05.03",
+"CC05.07",
+"CC05.10"
+]
+},
+{
+"id": "UI-05-02",
+"name": "Chi tiết dự án và WBS",
+"route": "/projects/:id",
+"cc": [
+"CC05.02",
+"CC05.03",
+"CC05.04",
+"CC05.06",
+"CC05.07",
+"CC05.08",
+"CC05.09",
+"CC05.10"
+]
+},
+{
+"id": "UI-05-03",
+"name": "Gantt và tài nguyên",
+"route": "/projects/:id/gantt",
+"cc": [
+"CC05.04",
+"CC05.05",
+"CC05.06",
+"CC05.08"
+]
+},
+{
+"id": "UI-05-04",
+"name": "Thay đổi và đóng dự án",
+"route": "/projects/:id/review",
+"cc": [
+"CC05.01",
+"CC05.09",
+"CC05.11",
+"CC05.12"
+]
+},
+{
+"id": "UI-06-01",
+"name": "Danh mục và sơ đồ tổ chức",
+"route": "/departments",
+"cc": [
+"CC06.01",
+"CC06.02"
+]
+},
+{
+"id": "UI-06-02",
+"name": "Không gian điều hành phòng ban",
+"route": "/departments/:id",
+"cc": [
+"CC06.03",
+"CC06.04",
+"CC06.05",
+"CC06.06",
+"CC06.07",
+"CC06.09",
+"CC06.10"
+]
+},
+{
+"id": "UI-06-03",
+"name": "Đánh giá phối hợp phòng ban",
+"route": "/departments/:id/review",
+"cc": [
+"CC06.07",
+"CC06.08",
+"CC06.09",
+"CC06.10"
+]
+},
+{
+"id": "UI-07-01",
+"name": "Lịch kế hoạch tổng thể",
+"route": "/planning",
+"cc": [
+"CC07.01",
+"CC07.02",
+"CC07.03",
+"CC07.07",
+"CC07.08",
+"CC07.10"
+]
+},
+{
+"id": "UI-07-02",
+"name": "Kế hoạch chi tiết và phiên bản",
+"route": "/planning/:id",
+"cc": [
+"CC07.02",
+"CC07.03",
+"CC07.05",
+"CC07.08",
+"CC07.09",
+"CC07.10"
+]
+},
+{
+"id": "UI-07-03",
+"name": "Yêu cầu liên phòng và SLA",
+"route": "/planning/requests",
+"cc": [
+"CC07.04",
+"CC07.05",
+"CC07.06",
+"CC07.07",
+"CC07.08"
+]
+},
+{
+"id": "UI-08-01",
+"name": "Lịch và danh sách cuộc họp",
+"route": "/meetings",
+"cc": [
+"CC08.01",
+"CC08.02",
+"CC08.03",
+"CC08.04",
+"CC08.05"
+]
+},
+{
+"id": "UI-08-02",
+"name": "Workspace cuộc họp",
+"route": "/meetings/:id",
+"cc": [
+"CC08.03",
+"CC08.04",
+"CC08.05",
+"CC08.06",
+"CC08.07",
+"CC08.08",
+"CC08.09",
+"CC08.11"
+]
+},
+{
+"id": "UI-08-03",
+"name": "Sổ quyết định",
+"route": "/meetings/decisions",
+"cc": [
+"CC08.08",
+"CC08.09",
+"CC08.10",
+"CC08.11",
+"CC08.12"
+]
+},
+{
+"id": "UI-09-01",
+"name": "Thư viện và lịch báo cáo",
+"route": "/reports",
+"cc": [
+"CC09.01",
+"CC09.02",
+"CC09.03",
+"CC09.04",
+"CC09.11"
+]
+},
+{
+"id": "UI-09-02",
+"name": "Báo cáo điều hành chi tiết",
+"route": "/reports/:id",
+"cc": [
+"CC09.05",
+"CC09.06",
+"CC09.07",
+"CC09.08",
+"CC09.09",
+"CC09.10",
+"CC09.12"
+]
+},
+{
+"id": "UI-09-03",
+"name": "Thiết kế mẫu và gửi báo cáo",
+"route": "/reports/templates",
+"cc": [
+"CC09.01",
+"CC09.02",
+"CC09.04",
+"CC09.10",
+"CC09.11",
+"CC09.12"
+]
+},
+{
+"id": "UI-10-01",
+"name": "Hộp phê duyệt",
+"route": "/approvals/inbox",
+"cc": [
+"CC10.01",
+"CC10.04",
+"CC10.05",
+"CC10.09",
+"CC10.12"
+]
+},
+{
+"id": "UI-10-02",
+"name": "Hồ sơ yêu cầu",
+"route": "/approvals/:id",
+"cc": [
+"CC10.04",
+"CC10.05",
+"CC10.06",
+"CC10.07",
+"CC10.09",
+"CC10.10",
+"CC10.11"
+]
+},
+{
+"id": "UI-10-03",
+"name": "Tạo yêu cầu phê duyệt",
+"route": "/approvals/new",
+"cc": [
+"CC10.02",
+"CC10.03",
+"CC10.04",
+"CC10.05"
+]
+},
+{
+"id": "UI-10-04",
+"name": "Cấu hình luồng và ủy quyền",
+"route": "/approvals/policies",
+"cc": [
+"CC10.02",
+"CC10.03",
+"CC10.04",
+"CC10.07",
+"CC10.08",
+"CC10.12"
+]
+},
+{
+"id": "UI-11-01",
+"name": "Trung tâm cảnh báo",
+"route": "/risks/alerts",
+"cc": [
+"CC11.04",
+"CC11.05",
+"CC11.06",
+"CC11.07",
+"CC11.08",
+"CC11.09",
+"CC11.11",
+"CC11.12"
+]
+},
+{
+"id": "UI-11-02",
+"name": "Sổ rủi ro và ma trận",
+"route": "/risks/register",
+"cc": [
+"CC11.01",
+"CC11.02",
+"CC11.03",
+"CC11.10"
+]
+},
+{
+"id": "UI-11-03",
+"name": "Chi tiết cảnh báo và khắc phục",
+"route": "/risks/alerts/:id",
+"cc": [
+"CC11.05",
+"CC11.06",
+"CC11.07",
+"CC11.08",
+"CC11.09",
+"CC11.10",
+"CC11.11"
+]
+},
+{
+"id": "UI-11-04",
+"name": "Thiết kế quy tắc cảnh báo",
+"route": "/risks/rules",
+"cc": [
+"CC11.04",
+"CC11.05",
+"CC11.06",
+"CC11.08",
+"CC11.09",
+"CC11.12"
+]
+},
+{
+"id": "UI-12-01",
+"name": "Sổ sự cố",
+"route": "/incidents",
+"cc": [
+"CC12.01",
+"CC12.02",
+"CC12.03",
+"CC12.04"
+]
+},
+{
+"id": "UI-12-02",
+"name": "Điều tra và CAPA",
+"route": "/incidents/:id",
+"cc": [
+"CC12.04",
+"CC12.05",
+"CC12.06",
+"CC12.07"
+]
+},
+{
+"id": "UI-12-03",
+"name": "Không gian cải tiến",
+"route": "/incidents/improvements",
+"cc": [
+"CC12.08",
+"CC12.09",
+"CC12.10"
+]
+},
+{
+"id": "UI-13-01",
+"name": "Tổng quan tài chính",
+"route": "/finance",
+"cc": [
+"CC13.01",
+"CC13.02",
+"CC13.04",
+"CC13.05",
+"CC13.09"
+]
+},
+{
+"id": "UI-13-02",
+"name": "Dòng tiền và công nợ",
+"route": "/finance/cash",
+"cc": [
+"CC13.02",
+"CC13.03",
+"CC13.06",
+"CC13.10"
+]
+},
+{
+"id": "UI-13-03",
+"name": "Ngân sách và chi phí",
+"route": "/finance/budgets",
+"cc": [
+"CC13.04",
+"CC13.05"
+]
+},
+{
+"id": "UI-13-04",
+"name": "Lợi nhuận theo kênh SKU",
+"route": "/finance/profitability",
+"cc": [
+"CC13.01",
+"CC13.07",
+"CC13.08",
+"CC13.09"
+]
+},
+{
+"id": "UI-14-01",
+"name": "Danh mục hiệu quả quản lý",
+"route": "/performance",
+"cc": [
+"CC14.01",
+"CC14.02",
+"CC14.03",
+"CC14.04",
+"CC14.05",
+"CC14.06",
+"CC14.07",
+"CC14.10"
+]
+},
+{
+"id": "UI-14-02",
+"name": "Hồ sơ quản lý và IDP",
+"route": "/performance/:id",
+"cc": [
+"CC14.01",
+"CC14.02",
+"CC14.03",
+"CC14.04",
+"CC14.05",
+"CC14.06",
+"CC14.07",
+"CC14.08",
+"CC14.10"
+]
+},
+{
+"id": "UI-14-03",
+"name": "Kỳ đánh giá và phản hồi",
+"route": "/performance/reviews",
+"cc": [
+"CC14.03",
+"CC14.04",
+"CC14.05",
+"CC14.06",
+"CC14.07",
+"CC14.09",
+"CC14.10"
+]
+},
+{
+"id": "UI-15-01",
+"name": "Thư viện DNA và SOP",
+"route": "/knowledge",
+"cc": [
+"CC15.01",
+"CC15.02",
+"CC15.03",
+"CC15.04",
+"CC15.05",
+"CC15.09"
+]
+},
+{
+"id": "UI-15-02",
+"name": "Đọc và quản lý phiên bản",
+"route": "/knowledge/:id",
+"cc": [
+"CC15.03",
+"CC15.04",
+"CC15.05",
+"CC15.06",
+"CC15.07",
+"CC15.08"
+]
+},
+{
+"id": "UI-15-03",
+"name": "Soạn thảo và duyệt văn bản",
+"route": "/knowledge/editor",
+"cc": [
+"CC15.01",
+"CC15.02",
+"CC15.03",
+"CC15.04",
+"CC15.05",
+"CC15.06",
+"CC15.07",
+"CC15.08"
+]
+},
+{
+"id": "UI-15-04",
+"name": "Hỏi đáp SOP",
+"route": "/knowledge/ask",
+"cc": [
+"CC15.09",
+"CC15.10"
+]
+},
+{
+"id": "UI-16-01",
+"name": "MARIA AI Chief of Staff",
+"route": "/ai",
+"cc": [
+"CC16.01",
+"CC16.02",
+"CC16.03",
+"CC16.04",
+"CC16.05",
+"CC16.06"
+]
+},
+{
+"id": "UI-16-02",
+"name": "Bản tin điều hành",
+"route": "/ai/briefing",
+"cc": [
+"CC16.02",
+"CC16.03",
+"CC16.04",
+"CC16.05",
+"CC16.06"
+]
+},
+{
+"id": "UI-16-03",
+"name": "AI soạn kế hoạch OKR và việc",
+"route": "/ai/drafts",
+"cc": [
+"CC16.06",
+"CC16.07",
+"CC16.08",
+"CC16.09"
+]
+},
+{
+"id": "UI-16-04",
+"name": "Dự báo và mô phỏng",
+"route": "/ai/scenarios",
+"cc": [
+"CC16.10",
+"CC16.11",
+"CC16.12"
+]
+},
+{
+"id": "UI-17-01",
+"name": "Hộp thông báo",
+"route": "/notifications",
+"cc": [
+"CC17.01",
+"CC17.02",
+"CC17.03",
+"CC17.04",
+"CC17.05",
+"CC17.07"
+]
+},
+{
+"id": "UI-17-02",
+"name": "Cài đặt thông báo",
+"route": "/notifications/settings",
+"cc": [
+"CC17.05",
+"CC17.06",
+"CC17.07"
+]
+},
+{
+"id": "UI-18-01",
+"name": "Người dùng và phân quyền",
+"route": "/admin/users",
+"cc": [
+"CC18.01",
+"CC18.02",
+"CC18.03"
+]
+},
+{
+"id": "UI-18-02",
+"name": "Danh mục và cấu hình",
+"route": "/admin/config",
+"cc": [
+"CC18.03",
+"CC18.04"
+]
+},
+{
+"id": "UI-18-03",
+"name": "Tích hợp và đối soát",
+"route": "/admin/integrations",
+"cc": [
+"CC18.05",
+"CC18.06"
+]
+},
+{
+"id": "UI-18-04",
+"name": "Nhật ký và sức khỏe hệ thống",
+"route": "/admin/operations",
+"cc": [
+"CC18.07",
+"CC18.08",
+"CC18.09"
+]
+},
+{
+"id": "UI-18-05",
+"name": "Quản trị quyền AI",
+"route": "/admin/ai",
+"cc": [
+"CC18.02",
+"CC18.07",
+"CC18.10"
+]
+}
+],
+"cc": [
+{
+"id": "CC01.01",
+"title": "Dashboard toàn doanh nghiệp",
+"p": "P1",
+"flow": "Tổng hợp doanh thu, lợi nhuận, tiền, OKRs, việc, phê duyệt và rủi ro theo kỳ; chọn kỳ và đơn vị; click tile mở báo cáo gốc.",
+"ui": [
+"UI-01-01",
+"UI-01-02"
+]
+},
+{
+"id": "CC01.02",
+"title": "Dashboard CEO",
+"p": "P1",
+"flow": "Ưu tiên chiến lược, dòng tiền, lợi nhuận, ngoại lệ vượt thẩm quyền và quyết định chưa thực thi; không hiển thị chi tiết cá nhân không cần thiết.",
+"ui": [
+"UI-01-01"
+]
+},
+{
+"id": "CC01.03",
+"title": "Dashboard COO",
+"p": "P1",
+"flow": "Ưu tiên việc quá hạn, dự án đỏ, SLA liên phòng, sản xuất và cảnh báo; xếp theo mức độ và hạn xử lý.",
+"ui": [
+"UI-01-02"
+]
+},
+{
+"id": "CC01.04",
+"title": "Dashboard phòng ban",
+"p": "P1",
+"flow": "Lọc theo đơn vị được phân quyền; hiển thị mục tiêu, kế hoạch, việc, yêu cầu phối hợp và rủi ro của đơn vị.",
+"ui": [
+"UI-01-03"
+]
+},
+{
+"id": "CC01.05",
+"title": "Dashboard kênh bán hàng",
+"p": "P1",
+"flow": "So sánh GT, MT, E-commerce, OEM/ODM, D2C bằng doanh thu thuần, kế hoạch và chênh lệch; tránh đếm một đơn hai lần.",
+"ui": [
+"UI-01-04"
+]
+},
+{
+"id": "CC01.06",
+"title": "Dashboard thương hiệu",
+"p": "P2",
+"flow": "Lọc HINICE, KAHLA, NICE và nhóm chưa gán; hiển thị doanh số, biên lợi nhuận nếu giá vốn đầy đủ.",
+"ui": [
+"UI-01-04"
+]
+},
+{
+"id": "CC01.07",
+"title": "Mục tiêu và thực tế",
+"p": "P1",
+"flow": "Đặt target cạnh actual, variance tuyệt đối và %; kỳ chưa có target hiện chưa thiết lập.",
+"ui": [
+"UI-01-01",
+"UI-01-02",
+"UI-01-03"
+]
+},
+{
+"id": "CC01.08",
+"title": "So sánh các kỳ",
+"p": "P1",
+"flow": "Chọn kỳ hiện tại, liền trước hoặc cùng kỳ; so sánh kỳ tương đương; hiển thị ngày bắt đầu và kết thúc.",
+"ui": [
+"UI-01-01",
+"UI-01-04"
+]
+},
+{
+"id": "CC01.09",
+"title": "Drill-down",
+"p": "P1",
+"flow": "Click điểm dữ liệu mở bảng nguồn cùng bộ lọc, xuất danh sách được phép; số tổng phải khớp drill-down.",
+"ui": [
+"UI-01-02",
+"UI-01-03",
+"UI-01-04"
+]
+},
+{
+"id": "CC01.10",
+"title": "Tùy chỉnh dashboard",
+"p": "P2",
+"flow": "Người dùng chọn, sắp xếp widget cá nhân; lưu layout theo vai trò; không mở rộng quyền dữ liệu.",
+"ui": [
+"UI-01-05"
+]
+},
+{
+"id": "CC01.11",
+"title": "Điểm sức khỏe",
+"p": "P2",
+"flow": "Tính trọng số bản có hiệu lực, công bố thiếu dữ liệu; cảnh báo đỏ trọng yếu luôn nổi bật độc lập điểm.",
+"ui": [
+"UI-01-01",
+"UI-01-05"
+]
+},
+{
+"id": "CC01.12",
+"title": "Dự báo cuối kỳ",
+"p": "P3",
+"flow": "Dự báo theo lịch sử, mùa vụ, kế hoạch; ghi model version, khoảng bất định, thời điểm; không ghi đè actual.",
+"ui": [
+"UI-01-01",
+"UI-01-05"
+]
+},
+{
+"id": "CC02.01",
+"title": "Tầm nhìn sứ mệnh giá trị",
+"p": "P1",
+"flow": "Biên tập draft DNA; trình duyệt; phiên bản hiệu lực hiện nổi bật; lưu bản cũ.",
+"ui": [
+"UI-02-01"
+]
+},
+{
+"id": "CC02.02",
+"title": "Mục tiêu 1–3–10 năm",
+"p": "P1",
+"flow": "Nhập kỳ, baseline, target, đơn vị, owner, nguồn; lưu riêng mốc 3 và 10 năm.",
+"ui": [
+"UI-02-01",
+"UI-02-02"
+]
+},
+{
+"id": "CC02.03",
+"title": "Bản đồ chiến lược",
+"p": "P2",
+"flow": "Xây node mục tiêu và liên kết nhân quả; không cho vòng phụ thuộc; click mở chi tiết.",
+"ui": [
+"UI-02-01"
+]
+},
+{
+"id": "CC02.04",
+"title": "Trụ cột phát triển",
+"p": "P1",
+"flow": "Danh mục trụ cột, mô tả và người bảo trợ; chỉ archive nếu không có liên kết đang mở.",
+"ui": [
+"UI-02-01",
+"UI-02-02"
+]
+},
+{
+"id": "CC02.05",
+"title": "Phân rã xuống phòng ban",
+"p": "P1",
+"flow": "Phân mục tiêu cho đơn vị và owner; liên kết OKR, kỳ; kiểm tra mục tiêu mồ côi.",
+"ui": [
+"UI-02-01",
+"UI-02-02"
+]
+},
+{
+"id": "CC02.06",
+"title": "Sáng kiến chiến lược",
+"p": "P2",
+"flow": "Tạo đề xuất, lợi ích, nguồn lực, rủi ro; phê duyệt trước khi chuyển thành dự án.",
+"ui": [
+"UI-02-02"
+]
+},
+{
+"id": "CC02.07",
+"title": "Danh mục dự án chiến lược",
+"p": "P1",
+"flow": "Gắn project với goal; lọc tiến độ, chi phí và lợi ích; không sao chép project.",
+"ui": [
+"UI-02-02"
+]
+},
+{
+"id": "CC02.08",
+"title": "Mốc phát triển",
+"p": "P1",
+"flow": "Ghi ngày, tiêu chí, evidence; cảnh báo mốc nguy cơ trễ; xác nhận hoàn thành.",
+"ui": [
+"UI-02-02"
+]
+},
+{
+"id": "CC02.09",
+"title": "Phiên bản chiến lược",
+"p": "P2",
+"flow": "Clone phiên bản, diff mục tiêu, duyệt và hiệu lực; chỉ một bản hiệu lực theo phạm vi/kỳ.",
+"ui": [
+"UI-02-03"
+]
+},
+{
+"id": "CC02.10",
+"title": "Đánh giá chiến lược",
+"p": "P2",
+"flow": "Họp review theo kỳ; ghi nhận actual, nguyên nhân, quyết định giữ/đổi; tạo hành động.",
+"ui": [
+"UI-02-03"
+]
+},
+{
+"id": "CC03.01",
+"title": "Chu kỳ OKRs",
+"p": "P1",
+"flow": "Tạo chu kỳ năm/quý/tháng, thời hạn đăng ký, check-in, đóng kỳ; ngăn chồng chu kỳ cùng scope.",
+"ui": [
+"UI-03-01",
+"UI-03-04"
+]
+},
+{
+"id": "CC03.02",
+"title": "Objective và KR",
+"p": "P1",
+"flow": "Tạo O có kết quả mong muốn; KR có baseline, target, owner, trọng số, đơn vị, loại đo.",
+"ui": [
+"UI-03-02",
+"UI-03-03"
+]
+},
+{
+"id": "CC03.03",
+"title": "OKRs công ty",
+"p": "P1",
+"flow": "CEO tạo và duyệt mục tiêu công ty; công bố cho người được phép; khóa baseline khi bắt đầu.",
+"ui": [
+"UI-03-01",
+"UI-03-03"
+]
+},
+{
+"id": "CC03.04",
+"title": "OKRs phòng ban",
+"p": "P1",
+"flow": "Trưởng phòng đăng ký O/KR và liên kết mục tiêu cấp trên; COO review.",
+"ui": [
+"UI-03-01",
+"UI-03-03"
+]
+},
+{
+"id": "CC03.05",
+"title": "OKRs cá nhân",
+"p": "P1",
+"flow": "Nhân viên đăng ký OKR cá nhân phù hợp đơn vị; quản lý xác nhận; giới hạn thông tin cá nhân.",
+"ui": [
+"UI-03-01",
+"UI-03-03"
+]
+},
+{
+"id": "CC03.06",
+"title": "Liên kết mục tiêu",
+"p": "P1",
+"flow": "Liên O tới O cha hoặc liên kết đóng góp ngang; phát hiện chu trình; phân biệt liên kết và cộng dồn.",
+"ui": [
+"UI-03-01"
+]
+},
+{
+"id": "CC03.07",
+"title": "Đăng ký và phê duyệt",
+"p": "P1",
+"flow": "Draft → submitted → approved/returned; ghi nhận lý do trả lại; điều chỉnh sau duyệt có version.",
+"ui": [
+"UI-03-03",
+"UI-03-04"
+]
+},
+{
+"id": "CC03.08",
+"title": "Check-in định kỳ",
+"p": "P1",
+"flow": "Nhập actual, confidence, ghi chú, blocker, evidence; giữ lịch sử; cảnh báo thiếu check-in.",
+"ui": [
+"UI-03-02"
+]
+},
+{
+"id": "CC03.09",
+"title": "Tự động cập nhật KR",
+"p": "P2",
+"flow": "Map metric code, dimension và kỳ; preview kết quả; chỉ ghi khi nguồn hợp lệ; lỗi không ghi 0.",
+"ui": [
+"UI-03-02"
+]
+},
+{
+"id": "CC03.10",
+"title": "Chấm điểm cuối kỳ",
+"p": "P1",
+"flow": "Tính điểm theo quy tắc version; review thủ công có lý do; đóng kỳ và xuất bản kết quả.",
+"ui": [
+"UI-03-04"
+]
+},
+{
+"id": "CC03.11",
+"title": "Mức độ tự tin",
+"p": "P1",
+"flow": "Owner chọn cao/trung bình/thấp và giải thích; hiển thị khác với % hoàn thành.",
+"ui": [
+"UI-03-02"
+]
+},
+{
+"id": "CC03.12",
+"title": "Cảnh báo KR",
+"p": "P1",
+"flow": "So actual với đường kế hoạch và confidence; tạo cảnh báo một lần theo rule và kỳ.",
+"ui": [
+"UI-03-02"
+]
+},
+{
+"id": "CC03.13",
+"title": "Sáng kiến thực hiện OKRs",
+"p": "P1",
+"flow": "Liên kết task/project với KR; quản lý tiến độ nhưng không tự suy ra actual từ số việc.",
+"ui": [
+"UI-03-02"
+]
+},
+{
+"id": "CC03.14",
+"title": "Lịch sử và chất lượng OKRs",
+"p": "P2",
+"flow": "So sánh kỳ, tỷ lệ check-in, KR thiếu số đo hoặc liên kết; truy xuất thay đổi.",
+"ui": [
+"UI-03-04"
+]
+},
+{
+"id": "CC04.01",
+"title": "Tạo và giao việc",
+"p": "P1",
+"flow": "Nhập tiêu đề, mô tả, owner, phòng, deadline, priority, acceptance; lưu draft hoặc giao.",
+"ui": [
+"UI-04-01",
+"UI-04-04"
+]
+},
+{
+"id": "CC04.02",
+"title": "Giao cá nhân/nhóm",
+"p": "P1",
+"flow": "Chọn một owner chịu trách nhiệm và nhóm contributors; người được giao xác nhận tiếp nhận.",
+"ui": [
+"UI-04-01",
+"UI-04-04"
+]
+},
+{
+"id": "CC04.03",
+"title": "Chịu trách nhiệm cuối",
+"p": "P1",
+"flow": "Không cho publish thiếu owner; đổi owner lưu lý do, báo người cũ/mới.",
+"ui": [
+"UI-04-01",
+"UI-04-03"
+]
+},
+{
+"id": "CC04.04",
+"title": "Deadline và ưu tiên",
+"p": "P1",
+"flow": "Ngày giờ theo Asia/Ho_Chi_Minh; P0–P3 nghiệp vụ; quá hạn tính từ due_at nếu chưa đóng.",
+"ui": [
+"UI-04-01",
+"UI-04-04",
+"UI-04-05"
+]
+},
+{
+"id": "CC04.05",
+"title": "Tiêu chuẩn nghiệm thu",
+"p": "P1",
+"flow": "Checklist kết quả, tài liệu và người review; chặn submit nếu bắt buộc thiếu evidence.",
+"ui": [
+"UI-04-03",
+"UI-04-04"
+]
+},
+{
+"id": "CC04.06",
+"title": "Nhiệm vụ con",
+"p": "P1",
+"flow": "Tạo subtask có owner và deadline; không phụ thuộc vòng; tổng tiến độ theo trọng số nếu cấu hình.",
+"ui": [
+"UI-04-02",
+"UI-04-03"
+]
+},
+{
+"id": "CC04.07",
+"title": "Công việc định kỳ",
+"p": "P1",
+"flow": "Template lặp với lịch, ngày kết thúc, timezone; tạo instance duy nhất theo recurrence key.",
+"ui": [
+"UI-04-01",
+"UI-04-04",
+"UI-04-05"
+]
+},
+{
+"id": "CC04.08",
+"title": "Quan hệ phụ thuộc",
+"p": "P2",
+"flow": "Finish-to-start; phát hiện chu trình; cảnh báo blocker, không tự dời deadline khi chưa duyệt.",
+"ui": [
+"UI-04-02",
+"UI-04-03",
+"UI-04-05"
+]
+},
+{
+"id": "CC04.09",
+"title": "Danh sách Kanban lịch",
+"p": "P1",
+"flow": "Chung filter; kéo thả gọi transition hợp lệ; lịch có ngày quá hạn và lịch trùng.",
+"ui": [
+"UI-04-01",
+"UI-04-02",
+"UI-04-05"
+]
+},
+{
+"id": "CC04.10",
+"title": "Tiến độ và bằng chứng",
+"p": "P1",
+"flow": "Cập nhật %, ghi chú, file private; trạng thái review tách khỏi %.",
+"ui": [
+"UI-04-02",
+"UI-04-03"
+]
+},
+{
+"id": "CC04.11",
+"title": "Bình luận",
+"p": "P1",
+"flow": "Thread theo task, mention người có quyền; không làm lộ nội dung cho người ngoài.",
+"ui": [
+"UI-04-03"
+]
+},
+{
+"id": "CC04.12",
+"title": "Xin gia hạn",
+"p": "P1",
+"flow": "Gửi deadline đề xuất và lý do; approver duyệt; hạn gốc bảo toàn.",
+"ui": [
+"UI-04-03",
+"UI-04-05"
+]
+},
+{
+"id": "CC04.13",
+"title": "Nghiệm thu và làm lại",
+"p": "P1",
+"flow": "Reviewer pass/return từng tiêu chí; ghi lý do; reopen có quyền và lịch sử.",
+"ui": [
+"UI-04-03"
+]
+},
+{
+"id": "CC04.14",
+"title": "Nhắc việc chuyển cấp",
+"p": "P1",
+"flow": "Tạo notification theo rule, dedupe; escalation theo người quản lý và SLA.",
+"ui": [
+"UI-04-01",
+"UI-04-02"
+]
+},
+{
+"id": "CC04.15",
+"title": "Liên kết OKR dự án họp",
+"p": "P1",
+"flow": "Chọn entity có quyền; ghi nguồn tạo, hyperlink ngược; không tạo bản sao khi retry.",
+"ui": [
+"UI-04-02",
+"UI-04-03",
+"UI-04-04"
+]
+},
+{
+"id": "CC05.01",
+"title": "Khởi tạo và phê duyệt",
+"p": "P1",
+"flow": "Charter draft, sponsor, PM, scope, kỳ, nguồn; submit duyệt rồi active.",
+"ui": [
+"UI-05-01",
+"UI-05-04"
+]
+},
+{
+"id": "CC05.02",
+"title": "Mục tiêu và phạm vi",
+"p": "P1",
+"flow": "Lưu mục tiêu, deliverables, in/out scope, tiêu chí thành công có version.",
+"ui": [
+"UI-05-01",
+"UI-05-02"
+]
+},
+{
+"id": "CC05.03",
+"title": "Ban dự án",
+"p": "P1",
+"flow": "Phân PM, sponsor, member, trách nhiệm; kiểm tra membership và quyền.",
+"ui": [
+"UI-05-01",
+"UI-05-02"
+]
+},
+{
+"id": "CC05.04",
+"title": "WBS",
+"p": "P1",
+"flow": "Cây work package, liên kết task, trọng số, owner, due; không cho cây vòng.",
+"ui": [
+"UI-05-02",
+"UI-05-03"
+]
+},
+{
+"id": "CC05.05",
+"title": "Gantt",
+"p": "P1",
+"flow": "Hiện baseline và actual, phụ thuộc, milestone; thay đổi lịch gửi đề xuất.",
+"ui": [
+"UI-05-03"
+]
+},
+{
+"id": "CC05.06",
+"title": "Milestone bàn giao",
+"p": "P1",
+"flow": "Mốc có tiêu chuẩn, evidence và approver; chỉ đạt khi nghiệm thu.",
+"ui": [
+"UI-05-02",
+"UI-05-03"
+]
+},
+{
+"id": "CC05.07",
+"title": "Ngân sách dự án",
+"p": "P2",
+"flow": "Nhập baseline, committed, actual từ Tài chính; variance và forecast; không tạo bút toán.",
+"ui": [
+"UI-05-01",
+"UI-05-02"
+]
+},
+{
+"id": "CC05.08",
+"title": "Nguồn lực",
+"p": "P2",
+"flow": "Capacity theo người/tuần, effort dự kiến; cảnh báo quá tải, cho phép xác minh.",
+"ui": [
+"UI-05-02",
+"UI-05-03"
+]
+},
+{
+"id": "CC05.09",
+"title": "Vấn đề rủi ro thay đổi",
+"p": "P1",
+"flow": "RAID log, change request có impact; duyệt trước áp dụng.",
+"ui": [
+"UI-05-02",
+"UI-05-04"
+]
+},
+{
+"id": "CC05.10",
+"title": "Sức khỏe dự án",
+"p": "P1",
+"flow": "Tổng hợp schedule, scope, cost, risk; màu đỏ bắt buộc khi blocker trọng yếu; owner ghi giải thích.",
+"ui": [
+"UI-05-01",
+"UI-05-02"
+]
+},
+{
+"id": "CC05.11",
+"title": "Nghiệm thu đóng dự án",
+"p": "P1",
+"flow": "Kiểm tra deliverables, task mở, tài chính xác nhận, sponsor duyệt; archive.",
+"ui": [
+"UI-05-04"
+]
+},
+{
+"id": "CC05.12",
+"title": "Bài học sau dự án",
+"p": "P2",
+"flow": "Retrospective, lợi ích thực tế, bài học, action owner; chuyển vào knowledge.",
+"ui": [
+"UI-05-04"
+]
+},
+{
+"id": "CC06.01",
+"title": "Cơ cấu và phụ trách",
+"p": "P1",
+"flow": "Cây đơn vị, manager, thời hạn nhiệm kỳ; lưu thay đổi; không xóa đơn vị có hồ sơ.",
+"ui": [
+"UI-06-01"
+]
+},
+{
+"id": "CC06.02",
+"title": "Chức năng nhiệm vụ",
+"p": "P1",
+"flow": "Charter và RACI, phiên bản, phạm vi, cấp duyệt; liên kết SOP.",
+"ui": [
+"UI-06-01"
+]
+},
+{
+"id": "CC06.03",
+"title": "Kế hoạch hoạt động",
+"p": "P1",
+"flow": "Mục tiêu tháng/tuần, đầu việc, nguồn lực, owner; đồng bộ module kế hoạch.",
+"ui": [
+"UI-06-02"
+]
+},
+{
+"id": "CC06.04",
+"title": "OKRs chỉ số",
+"p": "P1",
+"flow": "Gộp O/KR và metric vận hành theo kỳ; drill-down dữ liệu được cấp quyền.",
+"ui": [
+"UI-06-02"
+]
+},
+{
+"id": "CC06.05",
+"title": "Công việc khối lượng",
+"p": "P1",
+"flow": "Đếm task theo owner/status, effort nếu có; không suy luận năng suất từ số lượng việc.",
+"ui": [
+"UI-06-02"
+]
+},
+{
+"id": "CC06.06",
+"title": "Dự án ngân sách nguồn lực",
+"p": "P2",
+"flow": "Aggregate project, budget, capacity; không cộng ngân sách trùng dự án chung.",
+"ui": [
+"UI-06-02"
+]
+},
+{
+"id": "CC06.07",
+"title": "Yêu cầu hỗ trợ",
+"p": "P1",
+"flow": "Tạo ticket liên phòng, đơn vị nhận, SLA, kết quả; dùng module 07.",
+"ui": [
+"UI-06-02",
+"UI-06-03"
+]
+},
+{
+"id": "CC06.08",
+"title": "Chất lượng phối hợp",
+"p": "P2",
+"flow": "SLA, reopen, phản hồi bên yêu cầu; không xếp hạng khi mẫu quá ít.",
+"ui": [
+"UI-06-03"
+]
+},
+{
+"id": "CC06.09",
+"title": "Vấn đề tồn đọng",
+"p": "P1",
+"flow": "Backlog blocker, incident, decision chưa thực hiện; lọc severity/age.",
+"ui": [
+"UI-06-02",
+"UI-06-03"
+]
+},
+{
+"id": "CC06.10",
+"title": "Sức khỏe phòng ban",
+"p": "P1",
+"flow": "Tổng hợp KPI vận hành, OKR, SLA, rủi ro và freshness; nhận xét của manager.",
+"ui": [
+"UI-06-02",
+"UI-06-03"
+]
+},
+{
+"id": "CC07.01",
+"title": "Kế hoạch tổng thể",
+"p": "P1",
+"flow": "Năm/quý/tháng/tuần, calendar, target, owner, mốc; COO tổng hợp và publish.",
+"ui": [
+"UI-07-01"
+]
+},
+{
+"id": "CC07.02",
+"title": "Kế hoạch phòng ban",
+"p": "P1",
+"flow": "Đăng ký kế hoạch, đầu việc, output, dự kiến nguồn lực; manager gửi duyệt.",
+"ui": [
+"UI-07-01",
+"UI-07-02"
+]
+},
+{
+"id": "CC07.03",
+"title": "Đồng bộ kế hoạch",
+"p": "P1",
+"flow": "So khớp kỳ, đơn vị, mục tiêu, dependency; danh sách thiếu kế hoạch.",
+"ui": [
+"UI-07-01",
+"UI-07-02"
+]
+},
+{
+"id": "CC07.04",
+"title": "Yêu cầu phối hợp",
+"p": "P1",
+"flow": "Requester, receiver, service type, output, due, evidence; trạng thái accept/return/complete.",
+"ui": [
+"UI-07-03"
+]
+},
+{
+"id": "CC07.05",
+"title": "RACI",
+"p": "P1",
+"flow": "Một A mỗi process/deliverable; R/C/I có thể nhiều; hiển thị ai phê duyệt.",
+"ui": [
+"UI-07-02",
+"UI-07-03"
+]
+},
+{
+"id": "CC07.06",
+"title": "SLA",
+"p": "P1",
+"flow": "Policy theo service type và priority; giờ làm, pause có lý do; deadline tự tính.",
+"ui": [
+"UI-07-03"
+]
+},
+{
+"id": "CC07.07",
+"title": "Xung đột nguồn lực",
+"p": "P2",
+"flow": "So effort với capacity, sản xuất và lịch; tạo cảnh báo không tự điều phối.",
+"ui": [
+"UI-07-01",
+"UI-07-03"
+]
+},
+{
+"id": "CC07.08",
+"title": "Phụ thuộc chậm",
+"p": "P1",
+"flow": "Theo dõi dependency upstream, impact list; liên hệ owner và COO khi quá SLA.",
+"ui": [
+"UI-07-01",
+"UI-07-02",
+"UI-07-03"
+]
+},
+{
+"id": "CC07.09",
+"title": "Phiên bản kế hoạch",
+"p": "P2",
+"flow": "Tạo change proposal, diff và approval; hiệu lực và lý do.",
+"ui": [
+"UI-07-02"
+]
+},
+{
+"id": "CC07.10",
+"title": "Đánh giá thực hiện",
+"p": "P2",
+"flow": "So target/actual, on-time, variance, cause; review và action.",
+"ui": [
+"UI-07-01",
+"UI-07-02"
+]
+},
+{
+"id": "CC08.01",
+"title": "Lịch họp",
+"p": "P1",
+"flow": "Tạo lịch, start/end, timezone, phòng/link, người chủ trì; phát hiện trùng lịch.",
+"ui": [
+"UI-08-01"
+]
+},
+{
+"id": "CC08.02",
+"title": "Họp định kỳ",
+"p": "P1",
+"flow": "Template recurrence, agenda, thành viên, ngoại lệ ngày nghỉ; mỗi instance duy nhất.",
+"ui": [
+"UI-08-01"
+]
+},
+{
+"id": "CC08.03",
+"title": "Chương trình họp",
+"p": "P1",
+"flow": "Agenda theo mục, owner, thời lượng, tài liệu và quyết định cần chốt.",
+"ui": [
+"UI-08-01",
+"UI-08-02"
+]
+},
+{
+"id": "CC08.04",
+"title": "Tài liệu trước họp",
+"p": "P1",
+"flow": "Upload private, phiên bản, quyền người tham dự; gửi thông báo.",
+"ui": [
+"UI-08-01",
+"UI-08-02"
+]
+},
+{
+"id": "CC08.05",
+"title": "Thành phần tham dự",
+"p": "P1",
+"flow": "Invite, RSVP, attendance, vắng mặt có lý do; hạn chế thông tin riêng.",
+"ui": [
+"UI-08-01",
+"UI-08-02"
+]
+},
+{
+"id": "CC08.06",
+"title": "Biên bản",
+"p": "P1",
+"flow": "Draft nội dung, kết luận, người lập, người xác nhận; khóa bản đã xác nhận.",
+"ui": [
+"UI-08-02"
+]
+},
+{
+"id": "CC08.07",
+"title": "AI tổng hợp họp",
+"p": "P2",
+"flow": "Dùng transcript được phép, đề xuất tóm tắt, phân biệt ghi nhận và suy luận; người chủ trì duyệt.",
+"ui": [
+"UI-08-02"
+]
+},
+{
+"id": "CC08.08",
+"title": "Kết luận và quyết định",
+"p": "P1",
+"flow": "Decision ID, nội dung, căn cứ, người ký, hiệu lực, phạm vi; trạng thái draft/issued/revoked.",
+"ui": [
+"UI-08-02",
+"UI-08-03"
+]
+},
+{
+"id": "CC08.09",
+"title": "Chuyển kết luận thành việc",
+"p": "P1",
+"flow": "Preview task owner, deadline, acceptance; xác nhận tạo một lần theo decision/action key.",
+"ui": [
+"UI-08-02",
+"UI-08-03"
+]
+},
+{
+"id": "CC08.10",
+"title": "Thực thi quyết định",
+"p": "P1",
+"flow": "Liên task, tiến độ, evidence và hạn; owner báo kết quả.",
+"ui": [
+"UI-08-03"
+]
+},
+{
+"id": "CC08.11",
+"title": "Tồn đọng cuộc họp trước",
+"p": "P1",
+"flow": "Mang theo action còn mở có nguồn gốc; không nhân bản task.",
+"ui": [
+"UI-08-02",
+"UI-08-03"
+]
+},
+{
+"id": "CC08.12",
+"title": "Hiệu quả họp",
+"p": "P2",
+"flow": "Thời lượng kế hoạch/thực tế, số quyết định, action đóng; không chấm điểm chỉ bằng số cuộc họp.",
+"ui": [
+"UI-08-03"
+]
+},
+{
+"id": "CC09.01",
+"title": "Danh mục báo cáo",
+"p": "P1",
+"flow": "Mã report, tên, owner, kỳ, audience, nguồn; archive thay vì xóa lịch sử.",
+"ui": [
+"UI-09-01",
+"UI-09-03"
+]
+},
+{
+"id": "CC09.02",
+"title": "Biểu mẫu",
+"p": "P1",
+"flow": "Template section, metric, comment, action; version và preview.",
+"ui": [
+"UI-09-01",
+"UI-09-03"
+]
+},
+{
+"id": "CC09.03",
+"title": "Báo cáo các kỳ",
+"p": "P1",
+"flow": "Chọn ngày/tuần/tháng/quý/năm theo timezone; snapshot bất biến sau publish.",
+"ui": [
+"UI-09-01"
+]
+},
+{
+"id": "CC09.04",
+"title": "Lịch và thời hạn",
+"p": "P1",
+"flow": "Schedule, deadline, người chuẩn bị, reviewer; nhắc thiếu dữ liệu.",
+"ui": [
+"UI-09-01",
+"UI-09-03"
+]
+},
+{
+"id": "CC09.05",
+"title": "Tổng hợp tự động",
+"p": "P1",
+"flow": "Query metric snapshot đã xác minh; missing/stale tách biệt; kiểm tra mapping.",
+"ui": [
+"UI-09-02"
+]
+},
+{
+"id": "CC09.06",
+"title": "CEO COO",
+"p": "P1",
+"flow": "Báo cáo role-specific, top exceptions, quyết định; data access theo vai trò.",
+"ui": [
+"UI-09-02"
+]
+},
+{
+"id": "CC09.07",
+"title": "Phòng ban",
+"p": "P1",
+"flow": "Filter đơn vị, kế hoạch, OKR, việc, rủi ro; trình xác nhận.",
+"ui": [
+"UI-09-02"
+]
+},
+{
+"id": "CC09.08",
+"title": "Kế hoạch thực tế",
+"p": "P1",
+"flow": "Tính variance tuyệt đối, % nếu target khác 0; hiển thị kỳ, đơn vị.",
+"ui": [
+"UI-09-02"
+]
+},
+{
+"id": "CC09.09",
+"title": "Nguyên nhân đề xuất",
+"p": "P1",
+"flow": "Owner nhập reason, evidence, corrective action, due; không tự khẳng định nguyên nhân từ correlation.",
+"ui": [
+"UI-09-02"
+]
+},
+{
+"id": "CC09.10",
+"title": "Excel PDF",
+"p": "P1",
+"flow": "Xuất cùng filter và quyền; file gắn timestamp, nguồn, watermark nội bộ khi cần.",
+"ui": [
+"UI-09-02",
+"UI-09-03"
+]
+},
+{
+"id": "CC09.11",
+"title": "Tự gửi",
+"p": "P2",
+"flow": "Schedule tạo snapshot, recipients quyền hợp lệ; link có hạn; log delivery.",
+"ui": [
+"UI-09-01",
+"UI-09-03"
+]
+},
+{
+"id": "CC09.12",
+"title": "AI báo cáo",
+"p": "P2",
+"flow": "Tạo nháp tóm tắt có nguồn, số liệu đã kiểm tra; reviewer xác nhận trước publish.",
+"ui": [
+"UI-09-02",
+"UI-09-03"
+]
+},
+{
+"id": "CC10.01",
+"title": "Danh sách chờ",
+"p": "P1",
+"flow": "Inbox theo actor và delegation, priority, age, loại; không hiển thị hồ sơ ngoài quyền.",
+"ui": [
+"UI-10-01"
+]
+},
+{
+"id": "CC10.02",
+"title": "Loại yêu cầu",
+"p": "P1",
+"flow": "Schema form có version, trường required, attachments, owner; preview trước publish.",
+"ui": [
+"UI-10-03",
+"UI-10-04"
+]
+},
+{
+"id": "CC10.03",
+"title": "Luồng nhiều cấp",
+"p": "P1",
+"flow": "Steps và điều kiện routing; version khóa khi submit.",
+"ui": [
+"UI-10-03",
+"UI-10-04"
+]
+},
+{
+"id": "CC10.04",
+"title": "Hạn mức thẩm quyền",
+"p": "P1",
+"flow": "Kiểm tra amount/currency, scope, role, ngày hiệu lực và conflict; deny-by-default.",
+"ui": [
+"UI-10-01",
+"UI-10-02",
+"UI-10-03",
+"UI-10-04"
+]
+},
+{
+"id": "CC10.05",
+"title": "Trong/ngoài ngân sách",
+"p": "P1",
+"flow": "So available budget theo cost center/kỳ; source timestamp; thiếu dữ liệu chuyển xác minh.",
+"ui": [
+"UI-10-01",
+"UI-10-02",
+"UI-10-03"
+]
+},
+{
+"id": "CC10.06",
+"title": "Duyệt từ chối bổ sung",
+"p": "P1",
+"flow": "Approve/reject/return, lý do bắt buộc cho reject/return; kiểm tra version và actor ở server.",
+"ui": [
+"UI-10-02"
+]
+},
+{
+"id": "CC10.07",
+"title": "Tuần tự/song song",
+"p": "P1",
+"flow": "Policy all/any/quorum rõ; không chạy bước kế tiếp trước điều kiện.",
+"ui": [
+"UI-10-02",
+"UI-10-04"
+]
+},
+{
+"id": "CC10.08",
+"title": "Ủy quyền",
+"p": "P2",
+"flow": "Delegator, delegatee, scope, start/end, approval; không vượt quyền và không tự mở rộng.",
+"ui": [
+"UI-10-04"
+]
+},
+{
+"id": "CC10.09",
+"title": "Quá hạn",
+"p": "P1",
+"flow": "SLA, remind, escalate; không auto approve khi quá hạn.",
+"ui": [
+"UI-10-01",
+"UI-10-02"
+]
+},
+{
+"id": "CC10.10",
+"title": "Sau phê duyệt",
+"p": "P1",
+"flow": "Theo dõi thực hiện, evidence; gửi downstream idempotent; không ghi bút toán.",
+"ui": [
+"UI-10-02"
+]
+},
+{
+"id": "CC10.11",
+"title": "Lịch sử",
+"p": "P1",
+"flow": "Audit action, actor, policy version, timestamp, reason; không cho sửa action đã quyết.",
+"ui": [
+"UI-10-02"
+]
+},
+{
+"id": "CC10.12",
+"title": "Điểm nghẽn",
+"p": "P2",
+"flow": "Median/p95 xử lý theo step và loại; tách thời gian chờ bổ sung.",
+"ui": [
+"UI-10-01",
+"UI-10-04"
+]
+},
+{
+"id": "CC11.01",
+"title": "Danh mục rủi ro",
+"p": "P1",
+"flow": "Risk ID, cause, impact, owner, controls, assessment, review date.",
+"ui": [
+"UI-11-02"
+]
+},
+{
+"id": "CC11.02",
+"title": "Phân loại",
+"p": "P1",
+"flow": "Category tài chính/vận hành/chất lượng/nhân sự/IT, scope, owner, review.",
+"ui": [
+"UI-11-02"
+]
+},
+{
+"id": "CC11.03",
+"title": "Xác suất ảnh hưởng",
+"p": "P1",
+"flow": "Score 1–5 x 1–5 theo rubric version; inherent/residual tách biệt.",
+"ui": [
+"UI-11-02"
+]
+},
+{
+"id": "CC11.04",
+"title": "Chỉ số sớm",
+"p": "P1",
+"flow": "Metric code, operator, threshold, time window, sample frequency, scope, severity.",
+"ui": [
+"UI-11-01",
+"UI-11-04"
+]
+},
+{
+"id": "CC11.05",
+"title": "Vượt ngưỡng",
+"p": "P1",
+"flow": "Evaluate only valid data; dedupe theo rule/entity/window; missing data alert riêng.",
+"ui": [
+"UI-11-01",
+"UI-11-03",
+"UI-11-04"
+]
+},
+{
+"id": "CC11.06",
+"title": "Cấp độ",
+"p": "P1",
+"flow": "Severity info/warning/high/critical; rule configuration, không đổi màu thủ công thay severity.",
+"ui": [
+"UI-11-01",
+"UI-11-03",
+"UI-11-04"
+]
+},
+{
+"id": "CC11.07",
+"title": "Phân công",
+"p": "P1",
+"flow": "Assign accountable owner; người nhận xác nhận; routing theo category và scope.",
+"ui": [
+"UI-11-01",
+"UI-11-03"
+]
+},
+{
+"id": "CC11.08",
+"title": "Thời hạn",
+"p": "P1",
+"flow": "Ack SLA và resolution SLA; business calendar, due_at, pause reason.",
+"ui": [
+"UI-11-01",
+"UI-11-03",
+"UI-11-04"
+]
+},
+{
+"id": "CC11.09",
+"title": "Chuyển cấp",
+"p": "P1",
+"flow": "Tạo escalation khi overdue; critical gửi song song cấp có quyền; log mỗi cấp.",
+"ui": [
+"UI-11-01",
+"UI-11-03",
+"UI-11-04"
+]
+},
+{
+"id": "CC11.10",
+"title": "Giảm thiểu",
+"p": "P1",
+"flow": "Mitigation action, owner, deadline, evidence, residual reassessment.",
+"ui": [
+"UI-11-02",
+"UI-11-03"
+]
+},
+{
+"id": "CC11.11",
+"title": "Đóng cảnh báo",
+"p": "P1",
+"flow": "Ack → investigating → resolved → closed; chặn đóng thiếu evidence với critical; reopen.",
+"ui": [
+"UI-11-01",
+"UI-11-03"
+]
+},
+{
+"id": "CC11.12",
+"title": "AI dự báo",
+"p": "P3",
+"flow": "Model version, confidence, input freshness; tạo đề xuất alert không khẳng định chắc chắn.",
+"ui": [
+"UI-11-01",
+"UI-11-04"
+]
+},
+{
+"id": "CC12.01",
+"title": "Đăng ký sự cố",
+"p": "P1",
+"flow": "Incident ID, thời điểm, mô tả, scope, evidence, reporter; liên kết alert nếu có.",
+"ui": [
+"UI-12-01"
+]
+},
+{
+"id": "CC12.02",
+"title": "Phân loại",
+"p": "P1",
+"flow": "Category, severity, affected units, impact; critical thông báo trực tiếp.",
+"ui": [
+"UI-12-01"
+]
+},
+{
+"id": "CC12.03",
+"title": "Phân công",
+"p": "P1",
+"flow": "Owner, response team, due, containment action; ghi xác nhận.",
+"ui": [
+"UI-12-01"
+]
+},
+{
+"id": "CC12.04",
+"title": "Trạng thái",
+"p": "P1",
+"flow": "Open → contained → investigating → action → verified → closed; log thay đổi.",
+"ui": [
+"UI-12-01",
+"UI-12-02"
+]
+},
+{
+"id": "CC12.05",
+"title": "RCA 5 Why",
+"p": "P2",
+"flow": "Ghi dữ kiện, giả thuyết, nguyên nhân đã xác minh, 5 Why, evidence.",
+"ui": [
+"UI-12-02"
+]
+},
+{
+"id": "CC12.06",
+"title": "CAPA",
+"p": "P1",
+"flow": "Corrective/preventive, owner, due, acceptance, nguồn; cảnh báo trễ.",
+"ui": [
+"UI-12-02"
+]
+},
+{
+"id": "CC12.07",
+"title": "Kiểm tra hiệu quả",
+"p": "P1",
+"flow": "Verifier khác owner khi policy yêu cầu; kiểm tra tái diễn, bằng chứng; reopen nếu không đạt.",
+"ui": [
+"UI-12-02"
+]
+},
+{
+"id": "CC12.08",
+"title": "Sáng kiến",
+"p": "P2",
+"flow": "Đề xuất ý tưởng, vấn đề, lợi ích, effort, người đề xuất; trạng thái review.",
+"ui": [
+"UI-12-03"
+]
+},
+{
+"id": "CC12.09",
+"title": "Triển khai sáng kiến",
+"p": "P2",
+"flow": "Duyệt phạm vi và owner, liên task/project, theo dõi pilot.",
+"ui": [
+"UI-12-03"
+]
+},
+{
+"id": "CC12.10",
+"title": "Giá trị cải tiến",
+"p": "P2",
+"flow": "Baseline, actual, đơn vị đo, kỳ, cost, reviewer; lưu bài học, không tự nhận lợi ích.",
+"ui": [
+"UI-12-03"
+]
+},
+{
+"id": "CC13.01",
+"title": "Doanh thu lợi nhuận",
+"p": "P1",
+"flow": "Net revenue, COGS, gross profit, margin với kỳ và nguồn; thiếu COGS không tính margin.",
+"ui": [
+"UI-13-01",
+"UI-13-04"
+]
+},
+{
+"id": "CC13.02",
+"title": "Tiền khả dụng",
+"p": "P1",
+"flow": "Số dư hợp lệ trừ khoản hạn chế theo định nghĩa Tài chính; hiển thị as-of.",
+"ui": [
+"UI-13-01",
+"UI-13-02"
+]
+},
+{
+"id": "CC13.03",
+"title": "Dự báo dòng tiền",
+"p": "P2",
+"flow": "Opening balance + expected inflows - expected outflows; theo tuần, scenario; tách chắc chắn/ước tính.",
+"ui": [
+"UI-13-02"
+]
+},
+{
+"id": "CC13.04",
+"title": "Ngân sách được duyệt",
+"p": "P1",
+"flow": "Budget version, cost center, period, approved amount; không tự cấp ngân sách.",
+"ui": [
+"UI-13-01",
+"UI-13-03"
+]
+},
+{
+"id": "CC13.05",
+"title": "Chi phí thực tế",
+"p": "P1",
+"flow": "Actual, committed, available theo quy ước không trùng; variance, source freshness.",
+"ui": [
+"UI-13-01",
+"UI-13-03"
+]
+},
+{
+"id": "CC13.06",
+"title": "Công nợ",
+"p": "P1",
+"flow": "AR/AP aging bucket, overdue, due date, counterparty scope; drill-down có quyền.",
+"ui": [
+"UI-13-02"
+]
+},
+{
+"id": "CC13.07",
+"title": "Lợi nhuận thương hiệu SKU",
+"p": "P2",
+"flow": "Map brand/SKU, revenue/COGS, allocated costs nếu có policy; không trộn biên gộp/ròng.",
+"ui": [
+"UI-13-04"
+]
+},
+{
+"id": "CC13.08",
+"title": "Lợi nhuận kênh",
+"p": "P2",
+"flow": "Map GT/MT/E-commerce/OEM/D2C; phí sàn và chiết khấu đúng định nghĩa; đối soát doanh thu.",
+"ui": [
+"UI-13-04"
+]
+},
+{
+"id": "CC13.09",
+"title": "Tồn kho vốn lưu động",
+"p": "P1",
+"flow": "Inventory value, AR/AP, working capital theo định nghĩa; nguồn nguyên liệu và thành phẩm.",
+"ui": [
+"UI-13-01",
+"UI-13-04"
+]
+},
+{
+"id": "CC13.10",
+"title": "Kịch bản tài chính",
+"p": "P3",
+"flow": "Thay đổi giả định revenue/cost/collection, lưu scenario tách actual; kết quả có sensitivity và nguồn.",
+"ui": [
+"UI-13-02"
+]
+},
+{
+"id": "CC14.01",
+"title": "Hồ sơ năng lực",
+"p": "P2",
+"flow": "Role, competency framework version, evidence, tự đánh giá và đánh giá quản lý.",
+"ui": [
+"UI-14-01",
+"UI-14-02"
+]
+},
+{
+"id": "CC14.02",
+"title": "Kết quả OKRs",
+"p": "P1",
+"flow": "Liên kết OKRs đã review theo phạm vi trách nhiệm; hiển thị kỳ và score rule.",
+"ui": [
+"UI-14-01",
+"UI-14-02"
+]
+},
+{
+"id": "CC14.03",
+"title": "Chất lượng kế hoạch",
+"p": "P2",
+"flow": "Rubric kế hoạch đầy đủ, khả thi, deadline, evidence; reviewer ghi lý do.",
+"ui": [
+"UI-14-01",
+"UI-14-02",
+"UI-14-03"
+]
+},
+{
+"id": "CC14.04",
+"title": "Quản lý công việc",
+"p": "P2",
+"flow": "Tỷ lệ đúng hạn theo định nghĩa, nghiệm thu, reopen và workload; tránh đánh giá số lượng đơn thuần.",
+"ui": [
+"UI-14-01",
+"UI-14-02",
+"UI-14-03"
+]
+},
+{
+"id": "CC14.05",
+"title": "Giải quyết vấn đề",
+"p": "P2",
+"flow": "SLA, thời gian xử lý, tái diễn và quality review; tách độ nghiêm trọng.",
+"ui": [
+"UI-14-01",
+"UI-14-02",
+"UI-14-03"
+]
+},
+{
+"id": "CC14.06",
+"title": "Phối hợp",
+"p": "P2",
+"flow": "Service SLA, feedback, mẫu tối thiểu; ghi nhận quan điểm bên liên quan.",
+"ui": [
+"UI-14-01",
+"UI-14-02",
+"UI-14-03"
+]
+},
+{
+"id": "CC14.07",
+"title": "Phát triển đội ngũ",
+"p": "P2",
+"flow": "Coaching, training, kế thừa, evidence; không tự chấm từ dữ liệu nhạy cảm.",
+"ui": [
+"UI-14-01",
+"UI-14-02",
+"UI-14-03"
+]
+},
+{
+"id": "CC14.08",
+"title": "IDP",
+"p": "P2",
+"flow": "Mục tiêu phát triển, hành động, mentor, hạn và check-in.",
+"ui": [
+"UI-14-02"
+]
+},
+{
+"id": "CC14.09",
+"title": "360 độ giá trị",
+"p": "P3",
+"flow": "Survey quyền hạn, ẩn danh nếu chính sách yêu cầu, ngưỡng mẫu tối thiểu; quyền phản hồi.",
+"ui": [
+"UI-14-03"
+]
+},
+{
+"id": "CC14.10",
+"title": "Hồ sơ tổng hợp",
+"p": "P2",
+"flow": "Weighted score theo rubric version, thiếu dữ liệu không quy về 0; reviewer final và appeal.",
+"ui": [
+"UI-14-01",
+"UI-14-02",
+"UI-14-03"
+]
+},
+{
+"id": "CC15.01",
+"title": "DNA doanh nghiệp",
+"p": "P1",
+"flow": "Lưu mission, vision, values, org DNA; owner, version, hiệu lực, quyền đọc.",
+"ui": [
+"UI-15-01",
+"UI-15-03"
+]
+},
+{
+"id": "CC15.02",
+"title": "Quy chế chính sách",
+"p": "P1",
+"flow": "Danh mục policy, owner, effective date, department, sensitivity.",
+"ui": [
+"UI-15-01",
+"UI-15-03"
+]
+},
+{
+"id": "CC15.03",
+"title": "SOP",
+"p": "P1",
+"flow": "SOP ID, mục đích, scope, RACI, flow, version, liên biểu mẫu.",
+"ui": [
+"UI-15-01",
+"UI-15-02",
+"UI-15-03"
+]
+},
+{
+"id": "CC15.04",
+"title": "Hướng dẫn công việc",
+"p": "P1",
+"flow": "WI, bước thực thi, thiết bị, tiêu chuẩn; liên SOP hiện hành.",
+"ui": [
+"UI-15-01",
+"UI-15-02",
+"UI-15-03"
+]
+},
+{
+"id": "CC15.05",
+"title": "Biểu mẫu checklist",
+"p": "P1",
+"flow": "Template theo phiên bản, trường bắt buộc, download/use; lưu nguồn.",
+"ui": [
+"UI-15-01",
+"UI-15-02",
+"UI-15-03"
+]
+},
+{
+"id": "CC15.06",
+"title": "Phiên bản hiệu lực",
+"p": "P1",
+"flow": "Draft/review/approved/effective/superseded; không thay file đã ban hành.",
+"ui": [
+"UI-15-02",
+"UI-15-03"
+]
+},
+{
+"id": "CC15.07",
+"title": "Phê duyệt ban hành",
+"p": "P1",
+"flow": "Workflow, reviewer, publisher, lịch hiệu lực, notification.",
+"ui": [
+"UI-15-02",
+"UI-15-03"
+]
+},
+{
+"id": "CC15.08",
+"title": "Xác nhận đã đọc",
+"p": "P2",
+"flow": "Audience, assigned_at, ack_at, training evidence; nhắc thiếu xác nhận.",
+"ui": [
+"UI-15-02",
+"UI-15-03"
+]
+},
+{
+"id": "CC15.09",
+"title": "Tìm kiếm",
+"p": "P1",
+"flow": "Search title/tag/body, filter department, doc type; enforce ACL cả kết quả lẫn snippets.",
+"ui": [
+"UI-15-01",
+"UI-15-04"
+]
+},
+{
+"id": "CC15.10",
+"title": "AI hỏi đáp",
+"p": "P2",
+"flow": "RAG chỉ nội dung có quyền và bản hiệu lực; citation doc/version/page; không biết thì nói rõ.",
+"ui": [
+"UI-15-04"
+]
+},
+{
+"id": "CC16.01",
+"title": "Hỏi đáp dữ liệu",
+"p": "P2",
+"flow": "Phân tích câu hỏi, gọi read-only tool allowlist, filter RBAC, trả nguồn/kỳ/freshness.",
+"ui": [
+"UI-16-01"
+]
+},
+{
+"id": "CC16.02",
+"title": "Tóm tắt hoạt động",
+"p": "P2",
+"flow": "Gộp metrics, issue, risk theo quyền; phân biệt fact và đề xuất.",
+"ui": [
+"UI-16-01",
+"UI-16-02"
+]
+},
+{
+"id": "CC16.03",
+"title": "Daily briefing",
+"p": "P2",
+"flow": "Tạo theo lịch, top 3 exceptions, nguồn, owner, due; REVIEW trước gửi khi cần.",
+"ui": [
+"UI-16-01",
+"UI-16-02"
+]
+},
+{
+"id": "CC16.04",
+"title": "Phát hiện bất thường",
+"p": "P2",
+"flow": "So với baseline, threshold, data quality; ghi candidate, confidence; không coi bất thường là gian lận.",
+"ui": [
+"UI-16-01",
+"UI-16-02"
+]
+},
+{
+"id": "CC16.05",
+"title": "Phân tích nguyên nhân",
+"p": "P2",
+"flow": "Nêu dữ kiện, giả thuyết, dữ liệu thiếu, việc cần xác minh; không khẳng định không có bằng chứng.",
+"ui": [
+"UI-16-01",
+"UI-16-02"
+]
+},
+{
+"id": "CC16.06",
+"title": "Đề xuất xử lý",
+"p": "P2",
+"flow": "Option, tradeoff, owner, ưu tiên, căn cứ; human approve trước tạo task.",
+"ui": [
+"UI-16-01",
+"UI-16-02",
+"UI-16-03"
+]
+},
+{
+"id": "CC16.07",
+"title": "Lập kế hoạch",
+"p": "P2",
+"flow": "Draft plan/WBS, deadline, capacity giả định; validate trước publish.",
+"ui": [
+"UI-16-03"
+]
+},
+{
+"id": "CC16.08",
+"title": "Xây OKRs",
+"p": "P2",
+"flow": "Draft O/KR định lượng, baseline/target/owner; người quản lý duyệt.",
+"ui": [
+"UI-16-03"
+]
+},
+{
+"id": "CC16.09",
+"title": "Chuyển họp thành việc",
+"p": "P2",
+"flow": "Extract action từ biên bản có quyền; preview và xác nhận; idempotency.",
+"ui": [
+"UI-16-03"
+]
+},
+{
+"id": "CC16.10",
+"title": "Dự báo",
+"p": "P3",
+"flow": "Model version, train window, confidence interval, backtest, nguồn; tách actual.",
+"ui": [
+"UI-16-04"
+]
+},
+{
+"id": "CC16.11",
+"title": "Mô phỏng",
+"p": "P3",
+"flow": "Nhập assumptions, output scenario, limitation; không sửa kế hoạch/actual.",
+"ui": [
+"UI-16-04"
+]
+},
+{
+"id": "CC16.12",
+"title": "Điều phối agents",
+"p": "P3",
+"flow": "Coordinator gọi agent theo allowlist; least privilege, cost limit, audit, stop button.",
+"ui": [
+"UI-16-04"
+]
+},
+{
+"id": "CC17.01",
+"title": "Hộp tập trung",
+"p": "P1",
+"flow": "Inbox read/unread, filters, entity link; chỉ nội dung người nhận có quyền.",
+"ui": [
+"UI-17-01"
+]
+},
+{
+"id": "CC17.02",
+"title": "Nhắc hạn và họp",
+"p": "P1",
+"flow": "Schedule theo timezone và preference; hủy nhắc nếu task đóng hoặc meeting hủy.",
+"ui": [
+"UI-17-01"
+]
+},
+{
+"id": "CC17.03",
+"title": "Giao việc phối hợp",
+"p": "P1",
+"flow": "Notification event assign/accept/return, owner, due; một thông báo mỗi event.",
+"ui": [
+"UI-17-01"
+]
+},
+{
+"id": "CC17.04",
+"title": "Phê duyệt",
+"p": "P1",
+"flow": "Notify current approver sau routing, remind khi SLA; không chứa dữ liệu nhạy cảm trên kênh ngoài.",
+"ui": [
+"UI-17-01"
+]
+},
+{
+"id": "CC17.05",
+"title": "Cảnh báo theo cấp",
+"p": "P1",
+"flow": "Severity và channel matrix, escalation, digest; critical gửi theo policy.",
+"ui": [
+"UI-17-01",
+"UI-17-02"
+]
+},
+{
+"id": "CC17.06",
+"title": "Kênh tần suất",
+"p": "P2",
+"flow": "In-app/email/Zalo nếu connector hợp lệ; quiet hours và digest trừ critical.",
+"ui": [
+"UI-17-02"
+]
+},
+{
+"id": "CC17.07",
+"title": "Xác nhận tiếp nhận",
+"p": "P1",
+"flow": "Ack explicit timestamp, actor, event; khác read và resolved.",
+"ui": [
+"UI-17-01",
+"UI-17-02"
+]
+},
+{
+"id": "CC18.01",
+"title": "Tài khoản xác thực",
+"p": "P1",
+"flow": "Invite, activate, disable, MFA theo policy, session revoke; không lưu mật khẩu thô.",
+"ui": [
+"UI-18-01"
+]
+},
+{
+"id": "CC18.02",
+"title": "Phân quyền",
+"p": "P1",
+"flow": "Role + scope + action + field masking; policy server và DB; test cross-department.",
+"ui": [
+"UI-18-01",
+"UI-18-05"
+]
+},
+{
+"id": "CC18.03",
+"title": "Cơ cấu danh mục",
+"p": "P1",
+"flow": "Org, department, cost center, brand, channel, service type; code unique, archive.",
+"ui": [
+"UI-18-01",
+"UI-18-02"
+]
+},
+{
+"id": "CC18.04",
+"title": "Cấu hình",
+"p": "P1",
+"flow": "Policy, threshold, SLA, calendar, currency, approval limit; draft/test/publish version.",
+"ui": [
+"UI-18-02"
+]
+},
+{
+"id": "CC18.05",
+"title": "Tích hợp",
+"p": "P1",
+"flow": "Connector config secret reference, mapping, schedule, webhook signature, import preview.",
+"ui": [
+"UI-18-03"
+]
+},
+{
+"id": "CC18.06",
+"title": "Chất lượng đồng bộ",
+"p": "P1",
+"flow": "Run log, counts, rejects, reconciliation, freshness; retry idempotent, quarantine.",
+"ui": [
+"UI-18-03"
+]
+},
+{
+"id": "CC18.07",
+"title": "Nhật ký",
+"p": "P1",
+"flow": "Actor, action, target, before/after redacted, request ID, timestamp; truy xuất có quyền.",
+"ui": [
+"UI-18-04",
+"UI-18-05"
+]
+},
+{
+"id": "CC18.08",
+"title": "Sao lưu phục hồi",
+"p": "P1",
+"flow": "Backup encrypted, retention, restore drill ở môi trường tách biệt; báo RPO/RTO.",
+"ui": [
+"UI-18-04"
+]
+},
+{
+"id": "CC18.09",
+"title": "Sức khỏe hiệu năng",
+"p": "P1",
+"flow": "Metrics API latency/error, job queue, storage, connector, uptime; alert.",
+"ui": [
+"UI-18-04"
+]
+},
+{
+"id": "CC18.10",
+"title": "Quyền AI",
+"p": "P2",
+"flow": "Allowlist tools, model policy, classification, token budget, audit; revoke và test leakage.",
+"ui": [
+"UI-18-05"
+]
+}
+]
+}
