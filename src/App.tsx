@@ -1,9 +1,7 @@
 import type React from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Route, Routes, useLocation } from 'react-router-dom'
 import { Layout } from './components/Layout'
 import { Toasts } from './components/ui'
-import { useDB } from './lib/db'
-import { me, rolesOf } from './lib/rbac'
 import * as D from './pages/Dashboard'
 import * as S from './pages/Strategy'
 import * as O from './pages/Okrs'
@@ -24,17 +22,9 @@ import * as NT from './pages/Notifications'
 import * as AD from './pages/Admin'
 import * as MS from './pages/Misc'
 
-function Home() {
-  useDB()
-  const r = rolesOf(me())
-  if (r.has('CEO')) return <Navigate to="/dashboard/ceo" replace />
-  if (r.has('COO')) return <Navigate to="/dashboard/coo" replace />
-  if (r.has('IT_ADMIN')) return <Navigate to="/admin/operations" replace />
-  return <Navigate to="/tasks/my" replace />
-}
 
 const routes: [string, React.ReactElement][] = [
-  ['/', <Home />], ['/login', <MS.Login />], ['/guide', <MS.Guide />], ['/search', <MS.GlobalSearch />], ['/trace', <MS.Traceability />],
+  ['/', <MS.Home />], ['/login', <MS.Login />], ['/profile', <MS.Profile />], ['/state-demo', <MS.StateDemo />], ['/guide', <MS.Guide />], ['/search', <MS.GlobalSearch />], ['/trace', <MS.Traceability />],
   ['/dashboard/ceo', <D.CeoDashboard />], ['/dashboard/coo', <D.CooDashboard />], ['/dashboard/departments/:id', <D.DeptDashboard />], ['/dashboard/commercial', <D.CommercialDashboard />], ['/dashboard/settings', <D.DashboardSettings />],
   ['/strategy/map', <S.StrategyMap />], ['/strategy/goals', <S.StrategyGoals />], ['/strategy/reviews', <S.StrategyReviews />],
   ['/okrs/tree', <O.OkrTree />], ['/okrs/objectives/:id', <O.ObjectiveDetail />], ['/okrs/new', <O.OkrNew />], ['/okrs/review', <O.OkrReview />],

@@ -1,86 +1,204 @@
-import { useState, type ReactNode } from 'react'
-import { NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
-import { Bell, Menu, RotateCcw, Search, X, LayoutDashboard, Compass, Target, ListChecks, FolderKanban, Building2, CalendarRange, Users, FileBarChart, Stamp, Siren, Wrench, Wallet, Award, BookOpen, Bot, BellRing, Settings, ListTree, HelpCircle } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Bell, ChevronDown, ChevronRight, LayoutGrid, Menu, RotateCcw, Search, X, Compass, Target, CheckSquare, Folder, Building2, CalendarDays, MessageSquare, BarChart3, FileText, AlertTriangle, RefreshCw, Wallet, Users, BookOpen, Sun, ShieldCheck, ListTree, HelpCircle, UserCircle } from 'lucide-react'
 import { find, getSessionUserId, raw, resetDemo, setSessionUser, T, useDB } from '../lib/db'
 import { me, ROLE_LABEL, rolesOf } from '../lib/rbac'
-import { toast } from './ui'
+import { toast, useCurrentUi } from './ui'
+import spec from '../data/spec.json'
 
-const NAV: { code: string; label: string; icon: any; items: [string, string][] }[] = [
-  { code: '01', label: 'Tổng quan điều hành', icon: LayoutDashboard, items: [['/dashboard/ceo', 'Tổng quan CEO'], ['/dashboard/coo', 'Trung tâm COO'], ['/dashboard/commercial', 'Kênh & thương hiệu'], ['/dashboard/settings', 'Tuỳ chỉnh & sức khoẻ']] },
-  { code: '02', label: 'Chiến lược', icon: Compass, items: [['/strategy/map', 'Bản đồ chiến lược'], ['/strategy/goals', 'Mục tiêu & sáng kiến'], ['/strategy/reviews', 'Phiên bản & review']] },
-  { code: '03', label: 'OKRs', icon: Target, items: [['/okrs/tree', 'Cây mục tiêu'], ['/okrs/new', 'Đăng ký OKRs'], ['/okrs/review', 'Review & đóng kỳ']] },
-  { code: '04', label: 'Công việc', icon: ListChecks, items: [['/tasks/my', 'Việc của tôi'], ['/tasks/board', 'Kanban'], ['/tasks/calendar', 'Lịch công việc'], ['/tasks/new', 'Tạo việc / định kỳ']] },
-  { code: '05', label: 'Dự án', icon: FolderKanban, items: [['/projects', 'Danh mục dự án']] },
-  { code: '06', label: 'Phòng ban', icon: Building2, items: [['/departments', 'Sơ đồ tổ chức']] },
-  { code: '07', label: 'Kế hoạch liên phòng', icon: CalendarRange, items: [['/planning', 'Lịch kế hoạch'], ['/planning/requests', 'Yêu cầu & SLA']] },
-  { code: '08', label: 'Họp & quyết định', icon: Users, items: [['/meetings', 'Lịch họp'], ['/meetings/decisions', 'Sổ quyết định']] },
-  { code: '09', label: 'Báo cáo', icon: FileBarChart, items: [['/reports', 'Thư viện báo cáo'], ['/reports/templates', 'Mẫu & gửi báo cáo']] },
-  { code: '10', label: 'Phê duyệt', icon: Stamp, items: [['/approvals/inbox', 'Hộp phê duyệt'], ['/approvals/new', 'Tạo yêu cầu'], ['/approvals/policies', 'Luồng & uỷ quyền']] },
-  { code: '11', label: 'Rủi ro cảnh báo', icon: Siren, items: [['/risks/alerts', 'Trung tâm cảnh báo'], ['/risks/register', 'Sổ rủi ro'], ['/risks/rules', 'Quy tắc cảnh báo']] },
-  { code: '12', label: 'Sự cố & cải tiến', icon: Wrench, items: [['/incidents', 'Sổ sự cố'], ['/incidents/improvements', 'Cải tiến']] },
-  { code: '13', label: 'Tài chính quản trị', icon: Wallet, items: [['/finance', 'Tổng quan'], ['/finance/cash', 'Dòng tiền & công nợ'], ['/finance/budgets', 'Ngân sách'], ['/finance/profitability', 'Lợi nhuận kênh/SKU']] },
-  { code: '14', label: 'Hiệu suất quản lý', icon: Award, items: [['/performance', 'Danh mục'], ['/performance/reviews', 'Kỳ đánh giá']] },
-  { code: '15', label: 'Quy trình tri thức', icon: BookOpen, items: [['/knowledge', 'Thư viện DNA & SOP'], ['/knowledge/editor', 'Soạn & duyệt'], ['/knowledge/ask', 'Hỏi đáp SOP']] },
-  { code: '16', label: 'Trợ lý AI', icon: Bot, items: [['/ai', 'AI Chief of Staff'], ['/ai/briefing', 'Bản tin điều hành'], ['/ai/drafts', 'AI soạn nháp'], ['/ai/scenarios', 'Dự báo & mô phỏng']] },
-  { code: '17', label: 'Thông báo', icon: BellRing, items: [['/notifications', 'Hộp thông báo'], ['/notifications/settings', 'Cài đặt']] },
-  { code: '18', label: 'Quản trị hệ thống', icon: Settings, items: [['/admin/users', 'Người dùng & quyền'], ['/admin/config', 'Danh mục & cấu hình'], ['/admin/integrations', 'Tích hợp & đối soát'], ['/admin/operations', 'Nhật ký & sức khoẻ'], ['/admin/ai', 'Quyền AI']] },
+type Item = { label: string; icon: any; to: string; match: string; dot?: () => boolean; subs: [string, string][] }
+const SECTIONS: { title: string; items: Item[] }[] = [
+  { title: 'ĐIỀU HÀNH', items: [
+    { label: 'Tổng quan', icon: LayoutGrid, to: '/', match: '/dashboard', subs: [['/dashboard/ceo', 'Tổng quan CEO'], ['/dashboard/coo', 'Trung tâm COO'], ['/dashboard/commercial', 'Kênh & thương hiệu'], ['/dashboard/settings', 'Tùy chỉnh & sức khỏe']] },
+    { label: 'Chiến lược', icon: Compass, to: '/strategy/map', match: '/strategy', subs: [['/strategy/map', 'Bản đồ chiến lược'], ['/strategy/goals', 'Mục tiêu & sáng kiến'], ['/strategy/reviews', 'Phiên bản & review']] },
+    { label: 'OKRs', icon: Target, to: '/okrs/tree', match: '/okrs', subs: [['/okrs/tree', 'Cây mục tiêu'], ['/okrs/new', 'Đăng ký OKRs'], ['/okrs/review', 'Review & kết thúc kỳ']] },
+    { label: 'Công việc', icon: CheckSquare, to: '/tasks/my', match: '/tasks', subs: [['/tasks/my', 'Công việc của tôi'], ['/tasks/board', 'Kanban'], ['/tasks/calendar', 'Lịch công việc'], ['/tasks/new', 'Tạo việc định kỳ']] },
+    { label: 'Dự án', icon: Folder, to: '/projects', match: '/projects', subs: [] },
+    { label: 'Phòng ban', icon: Building2, to: '/departments', match: '/departments', subs: [] },
+    { label: 'Kế hoạch', icon: CalendarDays, to: '/planning', match: '/planning', subs: [['/planning', 'Lịch kế hoạch'], ['/planning/requests', 'Yêu cầu liên phòng & SLA']] },
+    { label: 'Họp & quyết định', icon: MessageSquare, to: '/meetings', match: '/meetings', subs: [['/meetings', 'Lịch cuộc họp'], ['/meetings/decisions', 'Sổ quyết định']] },
+    { label: 'Báo cáo', icon: BarChart3, to: '/reports', match: '/reports', subs: [['/reports', 'Thư viện báo cáo'], ['/reports/templates', 'Thiết kế mẫu & gửi']] },
+  ] },
+  { title: 'KIỂM SOÁT', items: [
+    { label: 'Phê duyệt', icon: FileText, to: '/approvals/inbox', match: '/approvals', dot: () => T('approval_requests').some((a) => a.status === 'in_review'), subs: [['/approvals/inbox', 'Hộp phê duyệt'], ['/approvals/new', 'Tạo yêu cầu'], ['/approvals/policies', 'Luồng & ủy quyền']] },
+    { label: 'Rủi ro & cảnh báo', icon: AlertTriangle, to: '/risks/alerts', match: '/risks', dot: () => T('alerts').some((a) => a.status === 'open'), subs: [['/risks/alerts', 'Trung tâm cảnh báo'], ['/risks/register', 'Sổ rủi ro & ma trận'], ['/risks/rules', 'Quy tắc cảnh báo']] },
+    { label: 'Sự cố & cải tiến', icon: RefreshCw, to: '/incidents', match: '/incidents', subs: [['/incidents', 'Sổ sự cố'], ['/incidents/improvements', 'Không gian cải tiến']] },
+    { label: 'Tài chính', icon: Wallet, to: '/finance', match: '/finance', subs: [['/finance', 'Tổng quan tài chính'], ['/finance/cash', 'Dòng tiền & công nợ'], ['/finance/budgets', 'Ngân sách & chi phí'], ['/finance/profitability', 'Lợi nhuận kênh SKU']] },
+    { label: 'Hiệu suất', icon: Users, to: '/performance', match: '/performance', subs: [['/performance', 'Danh mục hiệu quả'], ['/performance/reviews', 'Kỳ đánh giá']] },
+    { label: 'Tri thức & SOP', icon: BookOpen, to: '/knowledge', match: '/knowledge', subs: [['/knowledge', 'Thư viện DNA & SOP'], ['/knowledge/editor', 'Soạn thảo & duyệt'], ['/knowledge/ask', 'Hỏi đáp SOP']] },
+  ] },
+  { title: 'HỆ THỐNG', items: [
+    { label: 'MARIA AI', icon: Sun, to: '/ai', match: '/ai', subs: [['/ai', 'AI Chief of Staff'], ['/ai/briefing', 'Bản tin điều hành'], ['/ai/drafts', 'AI soạn nháp'], ['/ai/scenarios', 'Dự báo & mô phỏng']] },
+    { label: 'Thông báo', icon: Bell, to: '/notifications', match: '/notifications', subs: [['/notifications', 'Hộp thông báo'], ['/notifications/settings', 'Cài đặt thông báo']] },
+    { label: 'Quản trị', icon: ShieldCheck, to: '/admin/users', match: '/admin', subs: [['/admin/users', 'Người dùng & phân quyền'], ['/admin/config', 'Danh mục & cấu hình'], ['/admin/integrations', 'Tích hợp & đối soát'], ['/admin/operations', 'Nhật ký & sức khỏe'], ['/admin/ai', 'Quyền AI']] },
+  ] },
 ]
+const MODULE_OF: Record<string, string> = Object.fromEntries((spec.modules as any[]).map((m) => [m.code, m.name]))
+
+export function initials(name: string) { const p = name.trim().split(/\s+/); return ((p[p.length - 1]?.[0] ?? '') + (p[0]?.[0] ?? '')).toUpperCase() }
+export function roleShort(u: any) {
+  const r = rolesOf(u)
+  return r.has('CEO') ? 'CEO' : r.has('COO') ? 'COO' : r.has('IT_ADMIN') ? 'IT' : r.has('HEAD') ? 'TP' : r.has('DEPUTY') ? 'PTGĐ' : 'NV'
+}
+
+export function Logo({ light = true }: { light?: boolean }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <div className="grid h-10 w-10 place-items-center rounded-[10px] bg-[#d8e9d9] text-[22px] font-extrabold text-brand-800">M</div>
+      <div className="leading-none"><div className={`text-[21px] font-extrabold tracking-[0.06em] ${light ? 'text-white' : 'text-brand-800'}`}>MARIA</div><div className={`mt-1 text-[8.5px] font-bold tracking-[0.18em] ${light ? 'text-white/85' : 'text-brand-700'}`}>COMMAND CENTER</div></div>
+    </div>
+  )
+}
 
 function Sidebar({ onNav }: { onNav?: () => void }) {
   const loc = useLocation()
-  const [open, setOpen] = useState<Record<string, boolean>>({})
+  const u = me()
+  const active = (it: Item) => (it.match === '/dashboard' ? loc.pathname === '/' || loc.pathname.startsWith('/dashboard') : loc.pathname.startsWith(it.match))
   return (
-    <nav className="flex h-full flex-col overflow-y-auto bg-brand-900 text-brand-50" aria-label="Điều hướng chính">
-      <Link to="/" onClick={onNav} className="flex items-center gap-2 px-4 py-4">
-        <div className="grid h-9 w-9 place-items-center rounded-lg bg-white font-bold text-brand-800">M</div>
-        <div>
-          <div className="text-sm font-semibold leading-tight">MARIA</div>
-          <div className="text-[11px] leading-tight text-brand-200">Command Center</div>
-        </div>
-      </Link>
-      <div className="flex-1 space-y-0.5 px-2 pb-4">
-        {NAV.map((g) => {
-          const activeGroup = g.items.some(([p]) => loc.pathname.startsWith(p.split('/').slice(0, 2).join('/')))
-          const isOpen = open[g.code] ?? activeGroup
-          const Icon = g.icon
-          return (
-            <div key={g.code}>
-              <button onClick={() => setOpen({ ...open, [g.code]: !isOpen })} className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] ${activeGroup ? 'bg-brand-800 text-white' : 'text-brand-100 hover:bg-brand-800/60'}`} aria-expanded={isOpen}>
-                <Icon size={15} className="shrink-0" />
-                <span className="flex-1 truncate">{g.label}</span>
-                <span className="font-mono text-[10px] text-brand-300">{g.code}</span>
-              </button>
-              {isOpen && (
-                <div className="ml-6 mt-0.5 space-y-0.5 border-l border-brand-700 pl-2">
-                  {g.items.map(([p, l]) => (
-                    <NavLink key={p} to={p} end onClick={onNav} className={({ isActive }) => `block rounded px-2 py-1 text-[12.5px] ${isActive ? 'bg-white/15 text-white' : 'text-brand-200 hover:text-white'}`}>{l}</NavLink>
-                  ))}
+    <nav className="flex h-full flex-col bg-brand-800 text-white" aria-label="Điều hướng chính">
+      <Link to="/" onClick={onNav} className="px-[22px] pb-5 pt-6"><Logo /></Link>
+      <div className="flex-1 overflow-y-auto px-[14px] pb-3">
+        {SECTIONS.map((s) => (
+          <div key={s.title} className="mb-1">
+            <div className="px-3 pb-2 pt-3 text-[10.5px] font-bold tracking-[0.12em] text-[#97bba8]">{s.title}</div>
+            {s.items.map((it) => {
+              const on = active(it)
+              const Icon = it.icon
+              return (
+                <div key={it.label}>
+                  <Link to={it.to} onClick={onNav} className={`mb-0.5 flex h-[34px] items-center gap-2.5 rounded-lg px-3 text-[13.5px] ${on ? 'bg-brand-500 font-semibold text-white shadow-[inset_3px_0_0_#c6dec7]' : 'text-white/90 hover:bg-white/10'}`}>
+                    <Icon size={15} strokeWidth={1.8} className="shrink-0" />
+                    <span className="flex-1 truncate">{it.label}</span>
+                    {it.dot?.() && <span className="h-[7px] w-[7px] rounded-full bg-[#f4b740]" />}
+                  </Link>
+                  {on && it.subs.length > 0 && (
+                    <div className="mb-1 ml-[22px] border-l border-white/15 pl-3">
+                      {it.subs.map(([p, l]) => <NavLink key={p} to={p} end onClick={onNav} className={({ isActive }) => `block rounded px-2 py-1 text-[12px] ${isActive ? 'font-semibold text-white' : 'text-white/65 hover:text-white'}`}>{l}</NavLink>)}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          )
-        })}
-        <div className="mt-3 border-t border-brand-800 pt-3">
-          <NavLink to="/trace" onClick={onNav} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-brand-100 hover:bg-brand-800/60"><ListTree size={15} />Traceability 200 CC</NavLink>
-          <NavLink to="/guide" onClick={onNav} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-brand-100 hover:bg-brand-800/60"><HelpCircle size={15} />Hướng dẫn demo</NavLink>
+              )
+            })}
+          </div>
+        ))}
+        <div className="mt-2 border-t border-white/15 pt-2">
+          <NavLink to="/trace" onClick={onNav} className="flex h-[32px] items-center gap-2.5 rounded-lg px-3 text-[12.5px] text-white/75 hover:bg-white/10"><ListTree size={14} />Traceability 200 CC</NavLink>
+          <NavLink to="/guide" onClick={onNav} className="flex h-[32px] items-center gap-2.5 rounded-lg px-3 text-[12.5px] text-white/75 hover:bg-white/10"><HelpCircle size={14} />Hướng dẫn dùng thử</NavLink>
         </div>
       </div>
+      <Link to="/profile" onClick={onNav} className="mx-[14px] mb-3 flex items-center gap-2.5 border-t border-[#3c6d54] px-2 pb-1 pt-4">
+        <span className="grid h-[34px] w-[34px] place-items-center rounded-full bg-[#e9f1ec] text-[11px] font-bold text-brand-800">{initials(u.display_name)}</span>
+        <span className="min-w-0 leading-tight"><span className="block truncate text-[13px] font-semibold">{u.display_name}</span><span className="block truncate text-[11px] text-white/75">{roleShort(u)} · {find('departments', u.department_id)?.name ?? 'Tổ chức khác'}</span></span>
+      </Link>
+    </nav>
+  )
+}
+
+function UserMenu() {
+  const nav = useNavigate()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const u = me()
+  useEffect(() => { const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }; document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h) }, [])
+  const personas = raw('users')
+  return (
+    <div className="relative" ref={ref}>
+      <button onClick={() => setOpen(!open)} className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-ink-50" aria-haspopup="menu" aria-expanded={open} aria-label="Tài khoản và vai trò demo">
+        <span className="grid h-[34px] w-[34px] place-items-center rounded-full bg-[#e3efe6] text-[11px] font-bold text-brand-800">{roleShort(u)}</span>
+        <span className="hidden text-left leading-tight md:block"><span className="block text-[12.5px] font-semibold text-ink-800">{u.display_name}</span><span className="block text-[10.5px] text-ink-500">{roleShort(u)} · {find('organizations', u.org_id)?.code}</span></span>
+        <ChevronDown size={14} className="text-ink-500" />
+      </button>
+      {open && (
+        <div className="absolute right-0 top-12 z-40 w-[320px] rounded-xl border border-ink-200 bg-white p-2 shadow-xl" role="menu">
+          <div className="px-2 pb-2 pt-1 text-[10.5px] font-bold tracking-[0.1em] text-ink-500">ĐỔI VAI TRÒ DEMO (KHÔNG CẦN ĐĂNG NHẬP)</div>
+          <div className="max-h-[360px] overflow-y-auto">
+            {personas.map((p) => (
+              <button key={p.id} role="menuitem" disabled={p.status !== 'active'} onClick={() => {
+                setSessionUser(p.id); setOpen(false); toast('info', `Đang xem với vai trò: ${p.display_name}`); nav('/')
+              }} className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-ink-50 disabled:opacity-45 ${p.id === getSessionUserId() ? 'bg-brand-50' : ''}`}>
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#e3efe6] text-[10px] font-bold text-brand-800">{roleShort(p)}</span>
+                <span className="min-w-0 leading-tight"><span className="block truncate text-[12.5px] font-semibold">{p.display_name}{p.status !== 'active' ? ' (vô hiệu)' : ''}</span><span className="block truncate text-[10.5px] text-ink-500">{p.title} · {Array.from(rolesOf(p)).map((r) => ROLE_LABEL[r] ?? r).join(', ')}</span></span>
+              </button>
+            ))}
+          </div>
+          <div className="mt-1 flex gap-2 border-t border-ink-200 px-1 pt-2">
+            <Link to="/profile" onClick={() => setOpen(false)} className="btn-ghost h-8 flex-1"><UserCircle size={14} />Hồ sơ</Link>
+            <button className="btn-ghost h-8 flex-1" onClick={() => { if (confirm('Khôi phục toàn bộ dữ liệu demo về trạng thái ban đầu?')) { resetDemo(); setOpen(false); toast('ok', 'Đã khôi phục dữ liệu demo') } }}><RotateCcw size={13} />Khôi phục demo</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+const G_NAMES: Record<string, string> = { 'UI-G-01': 'App shell và điều hướng', 'UI-G-02': 'Đăng nhập / MFA', 'UI-G-03': 'Tìm kiếm toàn hệ thống', 'UI-G-04': 'Hồ sơ và tùy chọn', 'UI-G-05': 'Trạng thái không dữ liệu và lỗi' }
+
+function Header({ onMenu }: { onMenu: () => void }) {
+  const nav = useNavigate()
+  const ui = useCurrentUi()
+  const [q, setQ] = useState('')
+  const u = me()
+  const unread = T('notifications').filter((n) => n.user_id === u.id && !n.read_at).length
+  const screen = (spec.screens as any[]).find((s) => s.id === ui)
+  const mod = ui.startsWith('UI-G') ? 'Nền tảng' : MODULE_OF[ui.slice(3, 5)] ?? ''
+  const name = screen?.name ?? G_NAMES[ui] ?? ''
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.getElementById('global-search')?.focus() } }
+    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
+  }, [])
+  return (
+    <header className="sticky top-0 z-30 border-b border-ink-200 bg-white">
+      <div className="hidden h-16 items-center gap-3 px-7 lg:flex">
+        <nav className="flex min-w-0 flex-1 items-center gap-2 text-[13px] text-ink-500" aria-label="Breadcrumb">
+          <LayoutGrid size={16} className="shrink-0" /><ChevronRight size={13} /><span className="truncate">{mod}</span><ChevronRight size={13} /><span className="truncate font-semibold text-ink-800">{name}</span>
+        </nav>
+        <form className="relative w-[244px]" onSubmit={(e) => { e.preventDefault(); nav(`/search?q=${encodeURIComponent(q)}`) }}>
+          <Search size={14} className="absolute left-3 top-[11px] text-ink-500" />
+          <input id="global-search" className="h-9 w-full rounded-lg border border-ink-200 bg-white pl-9 pr-12 text-[12.5px] placeholder:text-ink-500 focus:border-brand-400 focus:outline-none" placeholder="Tìm kiếm toàn hệ thống" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Tìm kiếm toàn hệ thống" />
+          <span className="absolute right-2 top-[8px] rounded border border-ink-200 px-1 text-[9.5px] text-ink-500">⌘ K</span>
+        </form>
+        <Link to="/notifications" className="relative rounded-lg p-2 hover:bg-ink-50" aria-label={`Thông báo, ${unread} chưa đọc`}><Bell size={18} className="text-ink-700" />{unread > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-errc-fg ring-2 ring-white" />}</Link>
+        <UserMenu />
+      </div>
+      <div className="flex h-[60px] items-center justify-between px-4 lg:hidden">
+        <button className="rounded p-1.5" onClick={onMenu} aria-label="Mở menu"><Menu size={22} /></button>
+        <Link to="/" className="text-[18px] font-extrabold tracking-[0.08em] text-brand-800">MARIA</Link>
+        <UserMenu />
+      </div>
+    </header>
+  )
+}
+
+function Footer() {
+  const ui = useCurrentUi()
+  const d = new Date()
+  const ts = `${d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })} · ${d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
+  return (
+    <footer className="mx-4 mt-8 flex flex-wrap justify-between gap-2 border-t border-ink-200 py-4 text-[10.5px] text-ink-500 lg:mx-7">
+      <span><span className="mr-1 text-brand-500">●</span>Dữ liệu minh họa · {ts}</span>
+      <span>{ui} · MARIA COMMAND CENTER · V2.0</span>
+    </footer>
+  )
+}
+
+function MobileTabs() {
+  const loc = useLocation()
+  const tabs: [string, string, any, string][] = [['/dashboard/coo', 'Tổng quan', LayoutGrid, '/dashboard'], ['/tasks/my', 'Công việc', CheckSquare, '/tasks'], ['/approvals/inbox', 'Phê duyệt', FileText, '/approvals'], ['/notifications', 'Thông báo', Bell, '/notifications']]
+  return (
+    <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-ink-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="Điều hướng nhanh">
+      {tabs.map(([to, l, Icon, m]) => { const on = loc.pathname.startsWith(m) || (m === '/dashboard' && loc.pathname === '/'); return <Link key={to} to={to} className={`flex flex-col items-center gap-1 py-2.5 text-[10.5px] ${on ? 'font-bold text-brand-800' : 'text-ink-500'}`}><Icon size={18} />{l}</Link> })}
     </nav>
   )
 }
 
 export function Layout({ children }: { children: ReactNode }) {
   useDB()
-  const nav = useNavigate()
+  const loc = useLocation()
   const [mobile, setMobile] = useState(false)
-  const [q, setQ] = useState('')
-  const user = me()
-  const unread = T('notifications').filter((n) => n.user_id === user.id && !n.read_at).length
-  const critical = T('notifications').filter((n) => n.user_id === user.id && n.severity === 'critical' && !n.ack_at).length
-  const personas = raw('users')
+  if (loc.pathname === '/login') return <>{children}</>
   return (
-    <div className="flex h-full">
-      <aside className="hidden w-64 shrink-0 lg:block"><Sidebar /></aside>
+    <div className="flex min-h-full">
+      <aside className="fixed inset-y-0 left-0 hidden w-60 lg:block"><Sidebar /></aside>
       {mobile && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-ink-900/50" onClick={() => setMobile(false)} />
@@ -88,38 +206,12 @@ export function Layout({ children }: { children: ReactNode }) {
           <button className="absolute right-3 top-3 rounded bg-white p-1" onClick={() => setMobile(false)} aria-label="Đóng menu"><X size={18} /></button>
         </div>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-ink-200 bg-white/95 backdrop-blur">
-          <div className="flex items-center gap-2 px-4 py-2">
-            <button className="rounded p-1.5 hover:bg-ink-100 lg:hidden" onClick={() => setMobile(true)} aria-label="Mở menu"><Menu size={20} /></button>
-            <form className="relative hidden min-w-0 flex-1 sm:block sm:max-w-md" onSubmit={(e) => { e.preventDefault(); nav(`/search?q=${encodeURIComponent(q)}`) }}>
-              <Search size={15} className="absolute left-2.5 top-2.5 text-ink-400" />
-              <input className="input pl-8" placeholder="Tìm việc, dự án, SOP, quyết định…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Tìm kiếm toàn cục" />
-            </form>
-            <div className="flex-1 sm:hidden" />
-            <span className="hidden rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800 md:inline">DEMO · dữ liệu giả lập</span>
-            <Link to="/notifications" className="relative rounded p-1.5 hover:bg-ink-100" aria-label={`Thông báo, ${unread} chưa đọc`}>
-              <Bell size={19} className={critical ? 'text-red-600' : ''} />
-              {unread > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">{unread}</span>}
-            </Link>
-            <button className="hidden rounded p-1.5 hover:bg-ink-100 sm:block" title="Khôi phục dữ liệu demo ban đầu" aria-label="Khôi phục dữ liệu demo" onClick={() => { if (confirm('Khôi phục toàn bộ dữ liệu demo về trạng thái ban đầu?')) { resetDemo(); toast('ok', 'Đã khôi phục dữ liệu demo.') } }}><RotateCcw size={17} /></button>
-            <label className="flex items-center gap-2">
-              <span className="hidden text-xs text-ink-500 md:inline">Vai trò demo</span>
-              <select className="input max-w-[11rem] py-1 text-xs sm:max-w-[16rem]" value={getSessionUserId()} onChange={(e) => {
-                const target = raw('users').find((x) => x.id === e.target.value)
-                if (target?.status !== 'active') { toast('err', 'Tài khoản đã bị vô hiệu hoá — phiên bị thu hồi, không thể đăng nhập.', '401 SESSION_REVOKED'); return }
-                setSessionUser(e.target.value); toast('info', `Đang xem với vai trò: ${target.display_name}`); nav('/')
-              }} aria-label="Chọn vai trò demo">
-                {personas.map((u) => <option key={u.id} value={u.id}>{u.display_name} — {u.title}{u.status !== 'active' ? ' (vô hiệu)' : ''}</option>)}
-              </select>
-            </label>
-          </div>
-          <div className="flex items-center gap-2 border-t border-ink-100 bg-ink-50 px-4 py-1 text-[11px] text-ink-500">
-            <span className="truncate">{user.display_name} · {Array.from(rolesOf(user)).map((r) => ROLE_LABEL[r] ?? r).join(', ')} · {find('departments', user.department_id)?.name ?? find('organizations', user.org_id)?.name}</span>
-          </div>
-        </header>
-        <main className="min-w-0 flex-1 px-4 py-5 lg:px-6">{children}</main>
-        <footer className="border-t border-ink-200 px-4 py-3 text-[11px] text-ink-400">MARIA Command Center · bản demo theo đặc tả V2.0 (18 phân hệ / 200 CC / 66 màn hình) · Dữ liệu giả lập lưu trong trình duyệt, không phải số liệu thật · AI ở chế độ mô phỏng.</footer>
+      <div className="flex min-w-0 flex-1 flex-col lg:pl-60">
+        <Header onMenu={() => setMobile(true)} />
+        <main className="min-w-0 flex-1 px-4 pt-6 lg:px-7">{children}</main>
+        <Footer />
+        <div className="h-16 lg:hidden" />
+        <MobileTabs />
       </div>
     </div>
   )

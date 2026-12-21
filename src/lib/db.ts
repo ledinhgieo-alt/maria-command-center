@@ -9,7 +9,7 @@ export type DB = { tables: Record<string, Rec[]>; meta: { seeded_at: string; sch
 
 const KEY = 'mcc-demo-db-v1'
 const SESSION_KEY = 'mcc-demo-session-v1'
-const SCHEMA = 3
+const SCHEMA = 4
 
 export class ApiError extends Error {
   status: number

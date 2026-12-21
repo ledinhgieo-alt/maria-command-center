@@ -3,14 +3,18 @@
 @tailwind utilities;
 
 html, body, #root { height: 100%; }
-body { @apply bg-ink-50 text-ink-800 font-sans antialiased; }
-.btn { @apply inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400; }
-.btn-primary { @apply btn bg-brand-600 text-white hover:bg-brand-700; }
-.btn-ghost { @apply btn border border-ink-200 bg-white text-ink-700 hover:bg-ink-50; }
-.btn-danger { @apply btn bg-red-600 text-white hover:bg-red-700; }
-.card { @apply rounded-xl border border-ink-200 bg-white; }
-.input { @apply w-full rounded-lg border border-ink-200 bg-white px-3 py-1.5 text-sm focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100; }
-.label { @apply mb-1 block text-xs font-medium text-ink-500; }
-.th { @apply px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-ink-500; }
-.td { @apply px-3 py-2 text-sm align-top; }
-.link { @apply text-brand-700 hover:underline; }
+body { @apply bg-ink-50 text-ink-800 font-sans antialiased; font-feature-settings: 'cv11', 'ss01'; }
+.btn { @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 h-9 text-[13px] font-semibold transition disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 whitespace-nowrap; }
+.btn-primary { @apply btn bg-brand-800 text-white hover:bg-brand-900; }
+.btn-ghost { @apply btn border border-ink-200 bg-white text-ink-800 hover:bg-ink-50; }
+.btn-danger { @apply btn border border-[#f0c9c6] bg-errc-bg text-errc-fg hover:bg-[#f6dcd9]; }
+.card { @apply rounded-card border border-ink-200 bg-white; }
+.input { @apply w-full rounded-lg border border-ink-200 bg-[#fafbfa] px-3 h-[38px] text-[13px] text-ink-800 placeholder:text-ink-400 focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-100; }
+textarea.input { @apply h-auto py-2.5 min-h-[84px]; }
+select.input[multiple] { @apply h-auto py-1; }
+.label { @apply mb-1.5 block text-[11.5px] font-semibold text-ink-800; }
+.th { @apply px-2.5 py-2.5 text-left text-[11px] font-semibold text-ink-500 whitespace-nowrap; }
+.td { @apply px-2.5 py-3 text-[12.5px] align-middle text-ink-800; }
+.link { @apply text-brand-600 hover:underline; }
+.kicker { @apply text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-500; }
+@media print { aside, header, footer, .no-print { display: none !important; } }

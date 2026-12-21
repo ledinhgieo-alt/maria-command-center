@@ -4,10 +4,16 @@ export default {
   theme: {
     extend: {
       colors: {
-        brand: { 50: '#eef7f3', 100: '#d5ece2', 200: '#aad9c5', 300: '#75bfa1', 400: '#45a07e', 500: '#2b8464', 600: '#1f6a50', 700: '#1a5542', 800: '#164537', 900: '#12392e' },
-        ink: { 50: '#f7f8f9', 100: '#eef0f2', 200: '#dde1e5', 300: '#c2c8cf', 400: '#8d96a1', 500: '#646d78', 600: '#4b535d', 700: '#373d45', 800: '#23282e', 900: '#15181c' },
+        // Token theo bộ mockup V2.0
+        brand: { 50: '#eef5f0', 100: '#e9f1ec', 200: '#c6dec7', 300: '#97bba4', 400: '#5f9a74', 500: '#388053', 600: '#2b6c47', 700: '#1f5a3d', 800: '#174d37', 900: '#123d2c' },
+        ink: { 50: '#f5f6f5', 100: '#eef1ee', 200: '#dbe4db', 300: '#c3ccc5', 400: '#8a968e', 500: '#66766b', 600: '#4f5d54', 700: '#37453c', 800: '#17261d', 900: '#0f1a13' },
+        okc: { bg: '#e5f1e8', fg: '#23683f' },
+        warnc: { bg: '#fff2db', fg: '#946017', num: '#a76612' },
+        errc: { bg: '#fae9e7', fg: '#b83a37' },
+        infoc: { bg: '#e8f0fb', fg: '#2c63a8' },
       },
-      fontFamily: { sans: ['"Be Vietnam Pro"', 'system-ui', 'sans-serif'] },
+      fontFamily: { sans: ['Inter', '"Be Vietnam Pro"', 'system-ui', 'sans-serif'] },
+      borderRadius: { card: '10px' },
     },
   },
   plugins: [],

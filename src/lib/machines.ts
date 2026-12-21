@@ -29,16 +29,16 @@ const managerOf = (userId?: string) => {
 }
 
 export const STATUS_LABEL: Record<string, string> = {
-  draft: 'Nháp', assigned: 'Đã giao', accepted: 'Đã nhận', in_progress: 'Đang làm', submitted: 'Chờ nghiệm thu',
-  completed: 'Hoàn thành', cancelled: 'Đã huỷ', returned: 'Trả lại', approved: 'Đã duyệt', active: 'Đang chạy',
-  on_hold: 'Tạm dừng', closing: 'Đang đóng', closed: 'Đã đóng', reviewed: 'Đã review', in_review: 'Đang duyệt',
+  draft: 'Bản nháp', assigned: 'Đã giao', accepted: 'Đã nhận', in_progress: 'Đang thực hiện', submitted: 'Chờ nghiệm thu',
+  completed: 'Hoàn thành', cancelled: 'Đã huỷ', returned: 'Trả lại', approved: 'Đã duyệt', active: 'Đang thực hiện',
+  on_hold: 'Tạm dừng', closing: 'Đang đóng', closed: 'Đã đóng', reviewed: 'Đã review', in_review: 'Chờ duyệt',
   rejected: 'Từ chối', implemented: 'Đã thực hiện', open: 'Mở', acknowledged: 'Đã tiếp nhận', investigating: 'Đang điều tra',
   resolved: 'Đã xử lý', reopened: 'Mở lại', contained: 'Đã khoanh vùng', action: 'Đang khắc phục', verified: 'Đã xác minh',
   review: 'Đang review', effective: 'Hiệu lực', superseded: 'Hết hiệu lực', archived: 'Lưu trữ', generated: 'Đã tổng hợp',
   published: 'Đã phát hành', failed: 'Lỗi', issued: 'Đã ban hành', revoked: 'Đã thu hồi', confirmed: 'Đã xác nhận',
   proposed: 'Đề xuất', converted: 'Đã thành dự án', pilot: 'Đang thí điểm', scheduled: 'Đã lên lịch', done: 'Xong',
-  finalized: 'Chốt', self_submitted: 'Đã tự đánh giá', manager_reviewed: 'QL đã đánh giá', planned: 'Kế hoạch', late: 'Trễ',
-  achieved: 'Đạt', at_risk: 'Nguy cơ', not_started: 'Chưa bắt đầu', pending: 'Chờ', skipped: 'Bỏ qua',
+  finalized: 'Chốt', self_submitted: 'Đã tự đánh giá', manager_reviewed: 'QL đã đánh giá', planned: 'Kế hoạch', late: 'Nguy cơ trễ',
+  on_track: 'Ổn định', healthy: 'Hoạt động', success: 'Hoàn thành', registration: 'Đăng ký', disabled: 'Vô hiệu', in_progress_x: '', achieved: 'Đạt', at_risk: 'Cần chú ý', not_started: 'Chưa bắt đầu', pending: 'Chờ', skipped: 'Bỏ qua',
 }
 
 export const MACHINES: Record<string, Machine> = {

@@ -1,49 +1,65 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ApiError, audit, find, insert, nowIso, persist, T, useDB, type Rec } from '../lib/db'
-import { check, deptName, me, rolesOf, scoped, userName } from '../lib/rbac'
+import { AlertTriangle, MessageSquare, Plus } from 'lucide-react'
+import { ApiError, audit, find, insert, persist, T, useDB, type Rec } from '../lib/db'
+import { check, deptName, me, scoped, userName } from '../lib/rbac'
 import { date, dt } from '../lib/format'
 import { emit } from '../lib/events'
-import { ActionBar, Badge, Card, DeptSelect, Empty, Field, Forbidden, History, InfoBanner, KV, Modal, PageHeader, run, StatusBadge, Table, Tabs, toast } from '../components/ui'
+import * as M from '../lib/machines'
+import { ActionBar, Card, Col, DeptSelect, Field, Forbidden, Grid, History, InfoBanner, Kpi, KpiRow, ListRow, Modal, PageHeader, Pill, run, StatusBadge, Table, Tabs, Timeline, toast, Kv } from '../components/ui'
 import { NewRequestModal } from './Departments'
+
+const famVersions = (p: Rec) => T('plans').filter((x) => x.family_id === p.family_id).sort((a, b) => b.version_no - a.version_no)
+const slaLeft = (r: Rec) => { const ms = Date.parse(r.due_at) - Date.now(); const h = Math.floor(Math.abs(ms) / 3600e3), mi = Math.floor((Math.abs(ms) % 3600e3) / 60000); return ms < 0 ? `Quá ${h}h${String(mi).padStart(2, '0')}m` : `${String(h).padStart(2, '0')}h ${String(mi).padStart(2, '0')}m` }
 
 // ---------------- UI-07-01 ----------------
 export function PlanningCalendar() {
   useDB()
   const nav = useNavigate()
-  const plans = scoped('plan', T('plans'))
-  const periods = Array.from(new Set(T('plans').map((p) => p.period))).sort()
-  const [period, setPeriod] = useState(periods[periods.length - 1])
+  const [tab, setTab] = useState('all')
   const [np, setNp] = useState<any>(null)
-  const inPeriod = plans.filter((p) => p.period === period)
+  const plans = scoped('plan', T('plans'))
+  const effective = plans.filter((p) => p.status !== 'superseded')
+  const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + i); return d })
+  const span = (p: Rec, i: number) => { const [y, m] = p.period.split('-').map(Number); const start = months.findIndex((d) => d.getFullYear() === y && d.getMonth() + 1 === m); const s = start < 0 ? i % 2 : start; const len = p.plan_type === 'master' ? 6 : 2 + (i % 3); return [s, Math.min(6 - s, len)] }
+  const deps = T('plans').filter((p) => p.depends_on_plan_id && p.status === 'effective')
+  const conflicts = [
+    ...T('coordination_requests').filter((c) => c.service_type === 'plan_impact' && c.status !== 'completed').map((c) => ({ id: c.id, title: c.title, sub: `${deptName(c.receiver_department_id)} / ${deptName(c.requester_department_id)}`, pill: <Pill tone="amber">Chờ xác nhận</Pill> })),
+    ...T('plans').filter((p) => p.status === 'submitted' && T('plans').some((x) => x.depends_on_plan_id === p.family_id)).map((p) => ({ id: p.id, title: `${p.title.split('(')[0]} thay đổi — downstream cần đánh giá`, sub: T('plans').filter((x) => x.depends_on_plan_id === p.family_id).map((x) => deptName(x.department_id)).join(' / '), pill: <Pill tone="amber">Cần chú ý</Pill> })),
+  ]
   const operating = T('departments').filter((d) => !['BGD', 'CDS', 'LAB', 'NS'].includes(d.code))
+  const period = effective.find((p) => p.plan_type === 'master')?.period ?? effective[0]?.period
   const missing = operating.filter((d) => !T('plans').some((p) => p.period === period && p.department_id === d.id && ['effective', 'approved', 'submitted'].includes(p.status)))
-  const brokenDeps = T('plans').filter((p) => p.period === period && p.depends_on_plan_id && !T('plans').some((u) => u.family_id === p.depends_on_plan_id && u.status === 'effective'))
+  const rows = tab === 'dept' ? effective.filter((p) => p.plan_type !== 'master') : tab === 'conflict' ? effective.filter((p) => p.depends_on_plan_id || T('plans').some((x) => x.depends_on_plan_id === p.family_id)) : effective
   return (
     <div>
-      <PageHeader ui="UI-07-01" title="Lịch kế hoạch tổng thể" subtitle="Một kế hoạch hiệu lực mỗi đơn vị/kỳ/loại. Thay đổi upstream tạo thông báo ảnh hưởng, không tự sửa downstream." actions={<><select className="input w-auto py-1" value={period} onChange={(e) => setPeriod(e.target.value)}>{periods.map((p) => <option key={p}>{p}</option>)}</select><button className="btn-primary" onClick={() => setNp({ period, plan_type: 'monthly', department_id: me().department_id, items: [] })}>Đăng ký kế hoạch</button></>} />
-      <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card title="Đồng bộ kế hoạch (CC07.03)">
-          {missing.length ? <InfoBanner tone="warn">Thiếu kế hoạch kỳ {period}: {missing.map((m) => m.name).join(', ')}</InfoBanner> : <p className="text-sm text-emerald-700">✅ Đủ kế hoạch các đơn vị vận hành.</p>}
-          {brokenDeps.length > 0 && <InfoBanner tone="danger">Phụ thuộc chưa có kế hoạch upstream hiệu lực: {brokenDeps.map((b) => b.title).join(', ')}</InfoBanner>}
-        </Card>
-        <Card title="Chuỗi phụ thuộc kế hoạch">
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            {['fam-kd-2701', 'fam-nm-2701', 'fam-mh-2701'].map((f, i) => { const p = T('plans').find((x) => x.family_id === f && x.status === 'effective'); return <span key={f} className="flex items-center gap-2">{i > 0 && <span className="text-ink-400">→</span>}<Link to={p ? `/planning/${p.id}` : '#'} className="rounded-lg border border-ink-200 px-2 py-1 hover:border-brand-400">{p?.title.replace('Kế hoạch ', '') ?? f}</Link></span> })}
-          </div>
-          <p className="mt-2 text-xs text-ink-400">Kinh doanh → Nhà máy → Mua hàng. Duyệt bản v2 của Kinh doanh để thấy yêu cầu đánh giá ảnh hưởng tự sinh.</p>
-        </Card>
-      </div>
-      <Card title={`Kế hoạch kỳ ${period} (CC07.01, CC07.02)`} pad={false}>
-        <Table rows={inPeriod} onRow={(p) => nav(`/planning/${p.id}`)} cols={[{ key: 'code', label: 'Mã' }, { key: 'title', label: 'Kế hoạch' }, { key: 'type', label: 'Loại', render: (p) => (p.plan_type === 'master' ? 'Tổng thể' : 'Phòng ban') }, { key: 'dept', label: 'Đơn vị', render: (p) => deptName(p.department_id) }, { key: 'v', label: 'Phiên bản', render: (p) => `v${p.version_no}` }, { key: 'target', label: 'Mục tiêu' }, { key: 'owner', label: 'Owner', render: (p) => userName(p.owner_id) }, { key: 'status', label: 'TT', render: (p) => <StatusBadge s={p.status} /> }]} />
+      <PageHeader ui="UI-07-01" title="Lịch kế hoạch tổng thể" subtitle="Kế hoạch tổng thể · Liên kết bán hàng, sản xuất và cung ứng" actions={<button className="btn-primary" onClick={() => setNp({ period: period ?? '', plan_type: 'monthly', department_id: me().department_id })}><Plus size={14} />Tạo kế hoạch</button>} />
+      <Card title={`Timeline kế hoạch ${months[0].getFullYear() + (months[0].getMonth() > 9 ? 1 : 0)}`} className="mb-4">
+        <Tabs value={tab} onChange={setTab} tabs={[{ key: 'all', label: 'Tổng thể' }, { key: 'dept', label: 'Phòng ban' }, { key: 'conflict', label: 'Xung đột' }]} />
+        <div className="overflow-x-auto"><div className="min-w-[720px] rounded-lg border border-ink-200">
+          <div className="flex border-b border-ink-200 bg-[#f4f6f4] text-[11px] font-semibold"><div className="w-[210px] shrink-0 border-r border-ink-200 px-2.5 py-2">Hạng mục / Owner</div>{months.map((m, i) => <div key={i} className="flex-1 border-r border-ink-200 px-2 py-2 last:border-0">T{m.getMonth() + 1}</div>)}</div>
+          {rows.map((p, i) => { const [s, l] = span(p, i); return (
+            <button key={p.id} onClick={() => nav(`/planning/${p.id}`)} className="flex w-full border-b border-ink-200 text-left last:border-0 hover:bg-brand-50/50">
+              <div className="w-[210px] shrink-0 truncate border-r border-ink-200 px-2.5 py-2.5 text-[11.5px]">{p.title.replace(/ tháng.*$/, '').replace(/\(.*\)/, '')} / {find('departments', p.department_id)?.code}</div>
+              <div className="relative flex-1"><div className={`absolute top-[7px] h-[14px] truncate rounded-sm px-1 text-[9px] leading-[14px] text-white ${p.status === 'submitted' || p.depends_on_plan_id && T('coordination_requests').some((c) => c.plan_id === p.id && c.status !== 'completed') ? 'bg-[#c98b2c]' : 'bg-brand-500'}`} style={{ left: `${(s / 6) * 100}%`, width: `${(l / 6) * 100}%` }}>{p.title.slice(0, 26)}</div><div className="absolute top-[25px] h-[4px] rounded-sm bg-[#c6d3c9]" style={{ left: `${(s / 6) * 100}%`, width: `${(Math.max(1, l - 1) / 6) * 100}%` }} /></div>
+            </button>) })}
+        </div></div>
+        {missing.length > 0 && <div className="mt-3"><InfoBanner tone="warn">Thiếu kế hoạch kỳ {period}: {missing.map((m) => m.name).join(', ')} (CC07.03).</InfoBanner></div>}
       </Card>
-      <Modal open={!!np} onClose={() => setNp(null)} title="Đăng ký kế hoạch phòng ban" footer={<><button className="btn-ghost" onClick={() => setNp(null)}>Huỷ</button><button className="btn-primary" onClick={() => run(() => {
-        if (!np.title || !np.target) throw new ApiError(422, 'VALIDATION', 'Cần tên và mục tiêu.')
-        const fam = 'fam-' + crypto.randomUUID().slice(0, 8)
-        const p = insert('plans', { ...np, code: 'PL-' + (find('departments', np.department_id)?.code ?? 'X') + '-' + np.period.replace('-', '').slice(2), family_id: fam, owner_id: me().id, status: 'draft', version_no: 1, items: (np.itemsText ?? '').split('\n').filter(Boolean).map((t: string) => ({ title: t, target: '' })) })
+      <Grid cols="1-1">
+        <Card title="Kế hoạch chờ duyệt" pad={false}><Table rows={plans.filter((p) => ['draft', 'submitted', 'approved'].includes(p.status))} onRow={(p) => nav(`/planning/${p.id}`)} cols={[{ key: 'title', label: 'Kế hoạch', render: (p) => `${p.code} · ${p.title.replace('Kế hoạch ', '').split(' tháng')[0]}` }, { key: 'd', label: 'Đơn vị', render: (p) => deptName(p.department_id) }, { key: 'k', label: 'Kỳ', render: (p) => p.period }, { key: 's', label: 'Trạng thái', render: (p) => <StatusBadge s={p.status === 'submitted' ? 'in_review' : p.status} /> }]} /></Card>
+        <Card title="Xung đột cần xử lý">
+          {conflicts.map((c) => <ListRow key={c.id} to="/planning/requests" icon={c.title.includes('downstream') ? MessageSquare : AlertTriangle} tone="amber" title={c.title} sub={c.sub} right={c.pill} />)}
+          {!conflicts.length && <p className="text-[12px] text-ink-500">Không có xung đột. {deps.length} kế hoạch có phụ thuộc upstream.</p>}
+          <div className="mt-3"><InfoBanner>Không tự thay đổi kế hoạch downstream.</InfoBanner></div>
+        </Card>
+      </Grid>
+      <Modal open={!!np} onClose={() => setNp(null)} title="Tạo kế hoạch phòng ban" footer={<><button className="btn-ghost" onClick={() => setNp(null)}>Hủy</button><button className="btn-primary" onClick={() => run(() => {
+        if (!np.title || !np.target || !np.period) throw new ApiError(422, 'VALIDATION', 'Cần tên, kỳ và mục tiêu.')
+        const p = insert('plans', { ...np, code: 'KH-' + String(T('plans').length + 1).padStart(3, '0'), family_id: 'fam-' + crypto.randomUUID().slice(0, 8), owner_id: me().id, status: 'draft', version_no: 1, items: (np.itemsText ?? '').split('\n').filter(Boolean).map((t: string) => ({ title: t, target: '' })) })
         persist(); setNp(null); nav(`/planning/${p.id}`)
-      }, 'Đã tạo kế hoạch nháp.')}>Tạo</button></>}>
-        {np && <div className="grid grid-cols-2 gap-3"><div className="col-span-2"><Field label="Tên"><input className="input" value={np.title ?? ''} onChange={(e) => setNp({ ...np, title: e.target.value })} /></Field></div><Field label="Đơn vị"><DeptSelect value={np.department_id} onChange={(v) => setNp({ ...np, department_id: v })} allowEmpty={false} /></Field><Field label="Kỳ"><input className="input" value={np.period} onChange={(e) => setNp({ ...np, period: e.target.value })} /></Field><Field label="Mục tiêu / output"><input className="input" value={np.target ?? ''} onChange={(e) => setNp({ ...np, target: e.target.value })} /></Field><Field label="Phụ thuộc kế hoạch"><select className="input" value={np.depends_on_plan_id ?? ''} onChange={(e) => setNp({ ...np, depends_on_plan_id: e.target.value || null })}><option value="">—</option>{T('plans').filter((x) => x.status === 'effective').map((x) => <option key={x.id} value={x.family_id}>{x.title}</option>)}</select></Field><div className="col-span-2"><Field label="Đầu việc (mỗi dòng một mục)"><textarea className="input min-h-24" value={np.itemsText ?? ''} onChange={(e) => setNp({ ...np, itemsText: e.target.value })} /></Field></div></div>}
+      }, 'Đã tạo kế hoạch nháp')}>Tạo</button></>}>
+        {np && <div className="grid grid-cols-2 gap-3"><div className="col-span-2"><Field label="Tên *"><input className="input" value={np.title ?? ''} onChange={(e) => setNp({ ...np, title: e.target.value })} /></Field></div><Field label="Đơn vị"><DeptSelect value={np.department_id} onChange={(v) => setNp({ ...np, department_id: v })} allowEmpty={false} /></Field><Field label="Kỳ (YYYY-MM) *"><input className="input" value={np.period} onChange={(e) => setNp({ ...np, period: e.target.value })} /></Field><Field label="Mục tiêu / output *"><input className="input" value={np.target ?? ''} onChange={(e) => setNp({ ...np, target: e.target.value })} /></Field><Field label="Phụ thuộc kế hoạch"><select className="input" value={np.depends_on_plan_id ?? ''} onChange={(e) => setNp({ ...np, depends_on_plan_id: e.target.value || null })}><option value="">—</option>{T('plans').filter((x) => x.status === 'effective').map((x) => <option key={x.id} value={x.family_id}>{x.title}</option>)}</select></Field><div className="col-span-2"><Field label="Đầu ra (mỗi dòng một mục)"><textarea className="input" value={np.itemsText ?? ''} onChange={(e) => setNp({ ...np, itemsText: e.target.value })} /></Field></div></div>}
       </Modal>
     </div>
   )
@@ -53,46 +69,53 @@ export function PlanningCalendar() {
 export function PlanDetail() {
   useDB()
   const { id } = useParams()
+  const nav = useNavigate()
   const p = find('plans', id)
-  if (!p) return <Empty />
+  const [tab, setTab] = useState('out')
+  if (!p) return <Forbidden reason="Không tìm thấy kế hoạch." />
   if (!check('plan', 'read', p).ok) return <Forbidden />
-  const versions = T('plans').filter((x) => x.family_id === p.family_id).sort((a, b) => b.version_no - a.version_no)
-  const prev = versions.find((v) => v.version_no === p.version_no - 1) ?? versions.find((v) => v.id !== p.id)
-  const downstream = T('plans').filter((x) => x.depends_on_plan_id === p.family_id)
+  const versions = famVersions(p)
+  const other = versions.find((v) => v.id !== p.id)
+  const [vA, vB] = other ? (p.version_no > other.version_no ? [other, p] : [p, other]) : [p, null]
+  const downstream = T('plans').filter((x) => x.depends_on_plan_id === p.family_id && x.status === 'effective')
   const upstream = T('plans').find((x) => x.family_id === p.depends_on_plan_id && x.status === 'effective')
-  const impacts = T('coordination_requests').filter((c) => c.dedupe_key?.startsWith(`impact:${p.id}:`))
+  const raci = T('raci_assignments')[0]
   const propose = () => run(() => {
     if (!check('plan', 'update', p).ok) throw new ApiError(403, 'FORBIDDEN', 'Không có quyền.')
-    const reason = prompt('Lý do thay đổi (change proposal):')
-    if (!reason) throw new ApiError(422, 'REASON_REQUIRED', 'Cần lý do.')
+    const reason = prompt('Lý do thay đổi (change proposal):'); if (!reason) throw new ApiError(422, 'REASON_REQUIRED', 'Cần lý do.')
     const { id: _i, version: _v, created_at: _c, created_by: _cb, history: _h, ...rest } = p
-    const n = insert('plans', { ...rest, version_no: Math.max(...versions.map((v) => v.version_no)) + 1, status: 'draft', change_reason: reason, title: p.title.replace(/ \(v\d.*\)$/, '') + ` (v${Math.max(...versions.map((v) => v.version_no)) + 1})`, items: p.items.map((i: any) => ({ ...i })) })
-    persist(); location.assign(`/planning/${n.id}`)
-  })
+    const vn = Math.max(...versions.map((v) => v.version_no)) + 1
+    const n = insert('plans', { ...rest, version_no: vn, status: 'draft', change_reason: reason, title: p.title.replace(/ \(v\d.*\)$/, '') + ` (v${vn})`, items: p.items.map((i: any) => ({ ...i })) })
+    persist(); nav(`/planning/${n.id}`)
+  }, 'Đã tạo phiên bản đề xuất')
+  const outRows = p.items.map((it: any, i: number) => ({ id: String(i), title: it.title, owner: deptName(p.department_id), due: p.period, dep: i === 0 ? (upstream ? upstream.title.split(' tháng')[0] : '—') : p.items[i - 1].title, target: it.target }))
   return (
     <div>
-      <PageHeader ui="UI-07-02" title={p.title} subtitle={`${deptName(p.department_id)} · kỳ ${p.period} · v${p.version_no} · owner ${userName(p.owner_id)}`} actions={<><StatusBadge s={p.status} />{p.status === 'effective' && <button className="btn-ghost" onClick={propose}>Đề xuất thay đổi (phiên bản mới)</button>}</>} />
+      <PageHeader ui="UI-07-02" title="Kế hoạch chi tiết và phiên bản" subtitle={`${p.code} · ${p.title} và tác động liên phòng`} actions={p.status === 'effective' && <button className="btn-primary" onClick={propose}><Plus size={14} />Đề xuất phiên bản</button>} />
       {p.change_reason && <InfoBanner>Lý do thay đổi: {p.change_reason}</InfoBanner>}
-      <Card className="mb-4" title="Phê duyệt & hiệu lực (CC07.09)"><ActionBar entity="plan" rec={p} /></Card>
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <Card title="Đầu việc / output" className="xl:col-span-2" actions={p.status === 'draft' && check('plan', 'update', p).ok && <button className="btn-ghost px-2 py-1 text-xs" onClick={() => run(() => { const t = prompt('Đầu việc:'); if (!t) return; const tg = prompt('Mục tiêu:') ?? ''; p.items.push({ title: t, target: tg }); p.version++; persist() })}>+ Đầu việc</button>}>
-          <table className="w-full text-sm"><thead><tr><th className="th">Hạng mục</th><th className="th">Mục tiêu</th><th className="th">Bản trước</th></tr></thead><tbody>
-            {p.items.map((it: any, i: number) => { const old = prev?.items?.find((x: any) => x.title === it.title); const changed = old && old.target !== it.target; return <tr key={i} className={changed ? 'bg-amber-50' : ''}><td className="td">{it.title}</td><td className="td font-medium">{it.target}</td><td className="td text-ink-400">{old ? old.target : <i>mới</i>}{changed && ' → thay đổi'}</td></tr> })}
-          </tbody></table>
-        </Card>
-        <Card title="Phụ thuộc (CC07.08)">
-          <KV items={[['Upstream', upstream ? <Link className="link" to={`/planning/${upstream.id}`}>{upstream.title}</Link> : '—'], ['Downstream', downstream.length ? downstream.map((x) => <Link key={x.id} className="link mr-2 block" to={`/planning/${x.id}`}>{x.title} (v{x.version_no}, {x.status})</Link>) : '—']]} />
-          {impacts.length > 0 && <div className="mt-3"><div className="text-xs font-semibold text-ink-500">Yêu cầu đánh giá ảnh hưởng đã tạo:</div>{impacts.map((c) => <div key={c.id} className="mt-1 text-xs">• {c.title} → {deptName(c.receiver_department_id)} <StatusBadge s={c.status} /></div>)}<p className="mt-1 text-[11px] text-ink-400">Kế hoạch downstream KHÔNG bị sửa tự động.</p></div>}
-        </Card>
-        <Card title="Các phiên bản" className="xl:col-span-3" pad={false}>
-          <Table rows={versions} cols={[{ key: 'v', label: 'Phiên bản', render: (v) => <Link className="link" to={`/planning/${v.id}`}>v{v.version_no}</Link> }, { key: 'title', label: 'Tên' }, { key: 'target', label: 'Mục tiêu' }, { key: 'reason', label: 'Lý do', render: (v) => v.change_reason ?? '—' }, { key: 'status', label: 'TT', render: (v) => <StatusBadge s={v.status} /> }]} />
-        </Card>
-        <Card title="Đánh giá thực hiện (CC07.10)" className="xl:col-span-3">
-          <KV items={[['Target', p.target], ['Actual', p.actual ?? <span className="text-ink-400">Chưa chốt — chờ dữ liệu nguồn đối soát</span>], ['Nguyên nhân chênh lệch', p.cause ?? '—'], ['Hành động', p.review_action ?? '—']]} />
-          {check('plan', 'update', p).ok && p.status === 'effective' && <button className="btn-ghost mt-3" onClick={() => run(() => { const a = prompt('Actual:'); if (!a) return; p.actual = a; p.cause = prompt('Nguyên nhân:') ?? ''; p.review_action = prompt('Hành động:') ?? ''; p.version++; audit('plan.review', 'plans', p.id, null, { actual: a }); persist() }, 'Đã ghi đánh giá.')}>Ghi đánh giá</button>}
-        </Card>
-        <Card title="Lịch sử" className="xl:col-span-3"><History rec={p} /></Card>
-      </div>
+      <Grid>
+        <Col>
+          <Card title={`Kế hoạch chi tiết v${p.version_no}.0`} pad={false}>
+            <div className="px-[18px]"><Tabs value={tab} onChange={setTab} tabs={[{ key: 'out', label: 'Đầu ra' }, { key: 'raci', label: 'RACI' }, { key: 'ver', label: 'Phiên bản' }, { key: 'log', label: 'Lịch sử' }]} /></div>
+            {tab === 'out' && <Table rows={outRows} cols={[{ key: 'title', label: 'Đầu ra' }, { key: 'target', label: 'Mục tiêu' }, { key: 'owner', label: 'Owner' }, { key: 'dep', label: 'Phụ thuộc' }]} />}
+            {tab === 'raci' && <Table rows={T('raci_assignments')} cols={[{ key: 'process', label: 'Quy trình' }, { key: 'R', label: 'R', render: (r) => r.R.map(deptName).join(', ') }, { key: 'A', label: 'A', render: (r) => userName(r.A_user_id) }, { key: 'C', label: 'C', render: (r) => r.C.map(deptName).join(', ') }, { key: 'I', label: 'I', render: (r) => r.I.map(deptName).join(', ') }]} />}
+            {tab === 'ver' && <Table rows={versions} onRow={(v) => nav(`/planning/${v.id}`)} cols={[{ key: 'v', label: 'Phiên bản', render: (v) => `v${v.version_no}.0` }, { key: 'target', label: 'Mục tiêu' }, { key: 'r', label: 'Lý do', render: (v) => v.change_reason ?? '—' }, { key: 's', label: 'Trạng thái', render: (v) => <StatusBadge s={v.status} /> }]} />}
+            {tab === 'log' && <div className="px-[18px] pb-[18px]"><History rec={p} /></div>}
+          </Card>
+          <Card title="So sánh thay đổi" pad={false}>
+            {vB ? <Table footer={false} rows={[{ id: 'a', k: 'Mục tiêu', a: vA.target, b: vB.target }, ...vB.items.map((it: any, i: number) => ({ id: 'i' + i, k: it.title, a: vA.items.find((x: any) => x.title === it.title)?.target ?? '—', b: it.target })), { id: 'k', k: 'Kỳ', a: vA.period, b: vB.period }]} cols={[{ key: 'k', label: 'Chỉ tiêu' }, { key: 'a', label: `v${vA.version_no}.0` }, { key: 'b', label: `v${vB.version_no}.0 đề xuất`, render: (r) => <span className={r.a !== r.b ? 'font-semibold text-warnc-fg' : ''}>{r.b}</span> }]} /> : <p className="px-[18px] pb-[18px] text-[12px] text-ink-500">Chưa có phiên bản khác để so sánh.</p>}
+          </Card>
+        </Col>
+        <Col>
+          <Card title="Luồng phối hợp">
+            <Timeline items={[{ title: `${deptName(p.department_id)} · ${p.version_no > 1 ? 'thay đổi' : 'lập kế hoạch'}`, sub: dt(p.created_at) }, ...downstream.map((d) => ({ title: `${deptName(d.department_id)} · đánh giá`, sub: T('coordination_requests').some((c) => c.plan_id === d.id && c.status === 'completed') ? 'Đã phản hồi' : 'Chờ phản hồi', done: false })), { title: 'COO · chốt', sub: 'Sau xác nhận', done: p.status === 'effective' }]} />
+            <div className="mt-3"><InfoBanner>{other && other.status === 'effective' ? `v${other.version_no}.0 vẫn hiệu lực đến khi v${p.version_no}.0 được duyệt.` : 'Kế hoạch downstream không bị sửa tự động.'}</InfoBanner></div>
+            <ActionBar entity="plan" rec={p} />
+          </Card>
+          <Card title="RACI">{raci && <div className="grid grid-cols-2 gap-4"><Kv label="R">{raci.R.map(deptName).join(', ')}</Kv><Kv label="A">{userName(raci.A_user_id)}</Kv><Kv label="C">{raci.C.map(deptName).join(', ')}</Kv><Kv label="I">{raci.I.map(deptName).join(', ')}</Kv></div>}</Card>
+          <Card title="Đánh giá thực hiện"><div className="grid grid-cols-2 gap-3"><Kv label="Target">{p.target}</Kv><Kv label="Actual">{p.actual ?? 'Chờ dữ liệu đối soát'}</Kv><Kv label="Nguyên nhân">{p.cause ?? '—'}</Kv><Kv label="Hành động">{p.review_action ?? '—'}</Kv></div>{check('plan', 'update', p).ok && p.status === 'effective' && <button className="btn-ghost mt-3" onClick={() => run(() => { const a = prompt('Actual:'); if (!a) return; p.actual = a; p.cause = prompt('Nguyên nhân:') ?? ''; p.review_action = prompt('Hành động:') ?? ''; p.version++; audit('plan.review', 'plans', p.id, null, { actual: a }); persist() }, 'Đã ghi đánh giá')}>Ghi đánh giá</button>}</Card>
+        </Col>
+      </Grid>
     </div>
   )
 }
@@ -100,56 +123,53 @@ export function PlanDetail() {
 // ---------------- UI-07-03 ----------------
 export function CoordinationRequests() {
   useDB()
-  const [tab, setTab] = useState('req')
+  const [tab, setTab] = useState('in')
   const [req, setReq] = useState<any>(null)
-  const rows = scoped('plan', T('coordination_requests').map((r) => ({ ...r, department_id: r.receiver_department_id }))).map((r) => find('coordination_requests', r.id)!)
-  const reqView = T('coordination_requests').filter((r) => rows.includes(r) || r.requester_department_id === me().department_id)
+  const [selId, setSelId] = useState<string | null>(null)
+  const u = me()
+  const all = T('coordination_requests')
+  const visible = all.filter((r) => check('plan', 'read', { ...r, department_id: r.receiver_department_id }).ok || r.requester_department_id === u.department_id)
+  const lists: Record<string, Rec[]> = { in: visible.filter((r) => r.receiver_department_id === u.department_id || !['completed'].includes(r.status)), out: visible.filter((r) => r.requester_department_id === u.department_id), late: visible.filter((r) => r.status !== 'completed' && Date.parse(r.due_at) < Date.now()) }
+  const open = visible.filter((r) => !['completed', 'returned'].includes(r.status))
+  const sel = find('coordination_requests', selId) ?? lists[tab][0]
+  const raci = T('raci_assignments')[0]
   const escalate = () => run(() => {
     let n = 0
-    T('coordination_requests').filter((r) => !['completed', 'returned'].includes(r.status) && Date.parse(r.due_at) < Date.now()).forEach((r) => {
-      const level = (r.escalation_level ?? 0) + 1
-      if (level > 2) return
-      const to = level === 1 ? find('departments', r.receiver_department_id)?.manager_user_id : T('users').find((u) => u.code === 'coo')?.id
-      const key = `sla:${r.id}:L${level}`
-      if (T('notifications').some((x) => x.dedupe_key?.startsWith(key))) return
+    all.filter((r) => !['completed', 'returned'].includes(r.status) && Date.parse(r.due_at) < Date.now()).forEach((r) => {
+      const level = (r.escalation_level ?? 0) + 1; if (level > 2) return
+      const to = level === 1 ? find('departments', r.receiver_department_id)?.manager_user_id : T('users').find((x) => x.code === 'coo')?.id
+      const key = `sla:${r.id}:L${level}`; if (T('notifications').some((x) => x.dedupe_key?.startsWith(key))) return
       r.escalation_level = level; n++
       emit('coordination.sla_lapsed', 'coordination', r.id, { title: `Quá SLA (cấp ${level}): ${r.title}`, link: '/planning/requests', recipients: [to], severity: 'high', dedupe_key: key })
     })
-    persist()
-    toast('info', n ? `Đã chuyển cấp ${n} yêu cầu (cấp 1: trưởng đơn vị nhận, cấp 2: COO).` : 'Không có yêu cầu mới cần chuyển cấp (đã dedupe).')
+    persist(); toast('info', n ? `Đã chuyển cấp ${n} yêu cầu (cấp 1: trưởng đơn vị nhận, cấp 2: COO).` : 'Không có yêu cầu mới cần chuyển cấp (đã dedupe).')
   })
-  const conflicts = T('capacity').filter((c) => c.planned_h > c.capacity_h)
   return (
     <div>
-      <PageHeader ui="UI-07-03" title="Yêu cầu liên phòng và SLA" subtitle="Requester, receiver, service type, output, due, evidence; SLA chuyển cấp đơn vị nhận → COO." actions={<><button className="btn-ghost" onClick={escalate}>Chạy kiểm tra SLA</button><button className="btn-primary" onClick={() => setReq({ requester_department_id: me().department_id, priority: 'P2', service_type: 'data_request' })}>Tạo yêu cầu</button></>} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ key: 'req', label: 'Yêu cầu phối hợp' }, { key: 'sla', label: 'Chính sách SLA' }, { key: 'raci', label: 'RACI' }, { key: 'res', label: `Xung đột nguồn lực (${conflicts.length})` }]} />
-      {tab === 'req' && (
-        <div className="space-y-3">
-          {reqView.map((r) => {
-            const late = !['completed', 'returned'].includes(r.status) && Date.parse(r.due_at) < Date.now()
-            return (
-              <Card key={r.id} title={<span>{r.code} · {r.title}</span>} actions={<><Badge className="bg-ink-100 ring-ink-200">{r.priority}</Badge><StatusBadge s={r.status} />{late && <Badge className="bg-red-50 text-red-700 ring-red-200">Quá SLA{r.escalation_level ? ` · đã chuyển cấp ${r.escalation_level}` : ''}</Badge>}</>}>
-                <div className="grid grid-cols-2 gap-3 text-sm md:grid-cols-5">
-                  <div><div className="text-xs text-ink-500">Yêu cầu</div>{deptName(r.requester_department_id)}</div>
-                  <div><div className="text-xs text-ink-500">Nhận</div>{deptName(r.receiver_department_id)}</div>
-                  <div><div className="text-xs text-ink-500">Dịch vụ</div>{T('sla_policies').find((s) => s.service_type === r.service_type)?.name ?? r.service_type}</div>
-                  <div><div className="text-xs text-ink-500">Hạn SLA</div><span className={late ? 'text-red-600' : ''}>{dt(r.due_at)}</span></div>
-                  <div><div className="text-xs text-ink-500">Output / bằng chứng</div>{r.output}<div className="text-xs text-ink-400">{r.evidence ?? 'Chưa có'}</div></div>
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <ActionBar entity="coordination" rec={r} />
-                  {r.status === 'accepted' && !r.evidence && <button className="btn-ghost" onClick={() => run(() => { const e = prompt('Bằng chứng output:'); if (!e) return; r.evidence = e; r.version++; persist() }, 'Đã đính kèm.')}>Đính kèm output</button>}
-                  {r.status === 'completed' && !r.feedback && r.requester_department_id === me().department_id && <button className="btn-ghost" onClick={() => run(() => { const f = Number(prompt('Đánh giá 1–5:')); if (!(f >= 1 && f <= 5)) throw new ApiError(422, 'VALIDATION', '1–5'); r.feedback = f; persist() }, 'Cảm ơn phản hồi.')}>Phản hồi</button>}
-                </div>
-              </Card>
-            )
-          })}
-          {!reqView.length && <Empty />}
-        </div>
-      )}
-      {tab === 'sla' && <Card pad={false}><Table rows={T('sla_policies')} cols={[{ key: 'name', label: 'Dịch vụ' }, { key: 'priority', label: 'Ưu tiên' }, { key: 'hours', label: 'SLA (giờ làm)' }, { key: 'business_hours', label: 'Lịch làm việc' }, { key: 'escalate_to', label: 'Chuyển cấp' }]} /></Card>}
-      {tab === 'raci' && <Card pad={false}><Table rows={T('raci_assignments')} cols={[{ key: 'process', label: 'Quy trình / deliverable' }, { key: 'R', label: 'R', render: (r) => r.R.map(deptName).join(', ') }, { key: 'A', label: 'A (duy nhất)', render: (r) => <b>{userName(r.A_user_id)}</b> }, { key: 'C', label: 'C', render: (r) => r.C.map(deptName).join(', ') }, { key: 'I', label: 'I', render: (r) => r.I.map(deptName).join(', ') }]} /></Card>}
-      {tab === 'res' && <Card title="So effort với capacity — chỉ cảnh báo, không tự điều phối (CC07.07)" pad={false}><Table rows={conflicts} cols={[{ key: 'u', label: 'Người', render: (c) => userName(c.user_id) }, { key: 'week', label: 'Tuần' }, { key: 'capacity_h', label: 'Capacity' }, { key: 'planned_h', label: 'Dự kiến' }, { key: 'over', label: 'Vượt', render: (c) => <span className="text-red-600">+{c.planned_h - c.capacity_h}h</span> }]} /></Card>}
+      <PageHeader ui="UI-07-03" title="Yêu cầu liên phòng và SLA" subtitle="Yêu cầu hỗ trợ và cam kết dịch vụ giữa các phòng" actions={<><button className="btn-ghost" onClick={escalate}>Chạy kiểm tra SLA</button><button className="btn-primary" onClick={() => setReq({ requester_department_id: u.department_id, priority: 'P2', service_type: 'data_request' })}><Plus size={14} />Tạo yêu cầu</button></>} />
+      <KpiRow>
+        <Kpi label="Yêu cầu mở" value={open.length} sub="Tất cả đơn vị" />
+        <Kpi label="Sát SLA" value={open.filter((r) => Date.parse(r.due_at) > Date.now() && Date.parse(r.due_at) - Date.now() < 24 * 3600e3).length} tone="amber" sub="Cần phản hồi" />
+        <Kpi label="Quá SLA" value={lists.late.length} tone="red" sub="Chuyển cấp" />
+        <Kpi label="Đã xử lý" value={visible.filter((r) => r.status === 'completed').length} sub="Trong tháng" />
+      </KpiRow>
+      <Grid>
+        <Card title="Hộp yêu cầu liên phòng" pad={false}>
+          <div className="px-[18px]"><Tabs value={tab} onChange={(k) => { setTab(k); setSelId(null) }} tabs={[{ key: 'in', label: 'Đến tôi' }, { key: 'out', label: 'Tôi gửi' }, { key: 'late', label: 'Quá SLA' }]} /></div>
+          <Table rows={lists[tab]} onRow={(r) => setSelId(r.id)} empty="Không có yêu cầu." cols={[{ key: 'title', label: 'Yêu cầu', render: (r) => `${r.code} · ${r.title}` }, { key: 'rc', label: 'Bên nhận', render: (r) => deptName(r.receiver_department_id) }, { key: 'sla', label: 'SLA còn lại', render: (r) => (r.status === 'completed' ? '—' : <span className={Date.parse(r.due_at) < Date.now() ? 'text-errc-fg' : ''}>{slaLeft(r)}</span>) }, { key: 's', label: 'Trạng thái', render: (r) => (r.status !== 'completed' && Date.parse(r.due_at) < Date.now() ? <Pill tone="red">Quá hạn</Pill> : r.status === 'open' ? <Pill tone="amber">Chờ nhận</Pill> : r.status === 'accepted' ? <Pill tone="blue">Đang xử lý</Pill> : <StatusBadge s={r.status} />) }]} />
+        </Card>
+        <Col>
+          {sel && <Card title={`Chi tiết ${sel.code}`}>
+            <div className="grid grid-cols-2 gap-4"><Kv label="Requester">{deptName(sel.requester_department_id)}</Kv><Kv label="Receiver">{deptName(sel.receiver_department_id)}</Kv><Kv label="SLA">{T('sla_policies').find((s) => s.service_type === sel.service_type)?.hours ?? '—'} giờ</Kv><Kv label="Cấp chuyển">{sel.escalation_level ? (sel.escalation_level === 1 ? 'Trưởng đơn vị nhận' : 'COO') : 'COO'}</Kv></div>
+            <div className="mt-3"><Field label="Kết quả cần bàn giao"><textarea className="input" readOnly value={`${sel.output}${sel.evidence ? `\nBằng chứng: ${sel.evidence}` : ''}`} /></Field></div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <ActionBar entity="coordination" rec={sel} />
+              {sel.status === 'accepted' && !sel.evidence && <button className="btn-ghost" onClick={() => run(() => { const e = prompt('Bằng chứng output:'); if (!e) return; sel.evidence = e; sel.version++; persist() }, 'Đã đính kèm output')}>Đính kèm output</button>}
+            </div>
+          </Card>}
+          <Card title="Trách nhiệm RACI">{raci && <div className="grid grid-cols-2 gap-4"><Kv label="R">{raci.R.map(deptName).join(', ')}</Kv><Kv label="A">{userName(raci.A_user_id)}</Kv><Kv label="C">{raci.C.map(deptName).join(', ')}</Kv><Kv label="I">{raci.I.map(deptName).join(', ')}</Kv></div>}<div className="mt-3 text-[11px] text-ink-500">SLA: {T('sla_policies').map((s) => `${s.name} ${s.hours}h`).join(' · ')}</div></Card>
+        </Col>
+      </Grid>
       <NewRequestModal req={req} setReq={setReq} />
     </div>
   )

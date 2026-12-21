@@ -55,7 +55,7 @@ export function buildSeed(): Record<string, R[]> {
     U[code] = base({ code, display_name: name, email: `${code}@demo.maria.local`, department_id: D[dep].id, title, status: 'active', mfa: roles.some((r) => ['CEO', 'COO', 'IT_ADMIN', 'SEC_ADMIN'].includes(r[0])), roles: roles.map(([role, scope]) => ({ role, scope_type: scope ? 'department' : 'org', scope_id: scope ? D[scope].id : ORG })), last_login_at: d(-1), ...extra })
   }
   mkUser('ceo', 'Trần Quốc Bảo', 'BGD', [['CEO']], 'Tổng Giám đốc')
-  mkUser('coo', 'Phạm Thu Hà', 'BGD', [['COO']], 'Giám đốc Vận hành')
+  mkUser('coo', 'Gieo Lê', 'BGD', [['COO']], 'Giám đốc Vận hành')
   mkUser('deputy', 'Võ Đức Long', 'BGD', [['DEPUTY']], 'Phó TGĐ')
   mkUser('hr', 'Lê Thị Mai', 'NS', [['HEAD', 'NS'], ['HR']], 'Trưởng phòng Nhân sự')
   mkUser('fin', 'Đỗ Văn Hùng', 'KT', [['HEAD', 'KT'], ['FIN_APPROVER']], 'Kế toán trưởng')
@@ -107,7 +107,7 @@ export function buildSeed(): Record<string, R[]> {
   add('metric_definitions', metrics)
 
   const sample = (metric_code: string, period: string, value: number | null, extra: R = {}) => base({ metric_code, period, value, quality: value === null ? 'missing' : 'valid', as_of: d(-0.3), scope_type: 'company', scope_id: null, run_id: 'run_' + period, ...extra })
-  const channels = { GT: [6.2, 6.5], MT: [2.9, 3.4], ECOM: [5.4, 5.6], OEM: [2.6, 2.5], D2C: [1.5, 2.0] }
+  const channels = { GT: [7.44, 8.8], MT: [4.65, 5.5], ECOM: [3.72, 4.4], OEM: [1.86, 2.2], D2C: [0.93, 1.1] }
   const brands = { HINICE: [9.8, 10.5], KAHLA: [4.1, 4.6], NICE: [3.9, 4.1], UNASSIGNED: [0.8, null] }
   const samples: R[] = []
   // 13 tháng lịch sử doanh thu
@@ -115,11 +115,12 @@ export function buildSeed(): Record<string, R[]> {
   hist.forEach((v, i) => {
     const per = shiftPeriod(P, i - 12)
     samples.push(sample('net_revenue', per, v * B, { target: (v * 1.06) * B, numerator: null }))
-    const cogs = v * 0.52
+    const cogs = v * 0.675
     samples.push(sample('gross_profit', per, (v - cogs) * B))
-    samples.push(sample('gross_margin', per, ((v - cogs) / v) * 100, { numerator: (v - cogs) * B, denominator: v * B, target: 50 }))
+    samples.push(sample('gross_margin', per, ((v - cogs) / v) * 100, { numerator: (v - cogs) * B, denominator: v * B, target: 35 }))
   })
-  samples.find((s) => s.metric_code === 'net_revenue' && s.period === P)!.target = 20 * B
+  samples.find((s) => s.metric_code === 'net_revenue' && s.period === P)!.target = 22 * B
+  samples.filter((s) => s.metric_code === 'gross_margin' && s.scope_type === 'company').forEach((s) => (s.target = 35))
   Object.entries(channels).forEach(([ch, [v, tg]]) => {
     samples.push(sample('net_revenue', P, v * B, { scope_type: 'channel', scope_id: ch, target: tg * B }))
     samples.push(sample('net_revenue', PP, v * 0.96 * B, { scope_type: 'channel', scope_id: ch, target: tg * 0.97 * B }))
@@ -130,9 +131,9 @@ export function buildSeed(): Record<string, R[]> {
     samples.push(sample('net_revenue', PP, v * 0.95 * B, { scope_type: 'brand', scope_id: br }))
     samples.push(sample('net_revenue', PY, v * 0.8 * B, { scope_type: 'brand', scope_id: br }))
     const cogsKnown = br !== 'UNASSIGNED' && br !== 'NICE'
-    samples.push(sample('gross_margin', P, cogsKnown ? (br === 'HINICE' ? 51.2 : 46.8) : null, { scope_type: 'brand', scope_id: br, note: cogsKnown ? '' : 'Thiếu giá vốn đầy đủ — không tính margin' }))
+    samples.push(sample('gross_margin', P, cogsKnown ? (br === 'HINICE' ? 33.1 : 31.4) : null, { scope_type: 'brand', scope_id: br, note: cogsKnown ? '' : 'Thiếu giá vốn đầy đủ — không tính margin' }))
   })
-  samples.push(sample('cash_available', P, 8.4 * B, { target: 5 * B, note: 'Ngưỡng đệm giả lập 5 tỷ' }))
+  samples.push(sample('cash_available', P, 8.4 * B, { target: 4 * B, note: 'Ngưỡng đệm giả lập 4 tỷ' }))
   samples.push(sample('cash_available', PP, 9.1 * B))
   samples.push(sample('inventory_value', P, 24.7 * B, { quality: 'stale', as_of: d(-2.6), note: 'Đồng bộ WMS lỗi từ 2 ngày trước' }))
   samples.push(sample('inventory_value', PP, 23.9 * B))
@@ -225,10 +226,10 @@ export function buildSeed(): Record<string, R[]> {
 
   // ---------- projects ----------
   const prj = add('projects', [
-    base({ code: 'PRJ-101', name: 'Triển khai WMS quét mã lô', goal_id: goals[4].id, sponsor_id: U.coo.id, pm_id: U.wh.id, department_id: D.KV.id, status: 'active', start_date: day(-60), end_date: day(40), baseline_end: day(25), budget_baseline: 0.8 * B, budget_committed: 0.35 * B, budget_actual: 0.31 * B, health: 'red', health_note: 'Dependency tích hợp OMS trễ 10 ngày', objective: 'Quản lý tồn theo lô/hạn dùng, OTIF +4 điểm', scope_in: 'Kho Bình Dương, 2 tuyến', scope_out: 'Kho Hà Nội', members: [{ user_id: U.wh.id, role: 'PM' }, { user_id: U.dx.id, role: 'Tích hợp' }, { user_id: U.purchase.id, role: 'Thành viên' }], finance_confirmed: false, benefit: 'Giảm chênh lệch tồn' }),
-    base({ code: 'PRJ-102', name: 'Ra mắt HINICE Bưởi 2027', goal_id: goals[3].id, sponsor_id: U.ceo.id, pm_id: U.mkt.id, department_id: D.MKT.id, status: 'active', start_date: day(-40), end_date: day(75), baseline_end: day(75), budget_baseline: 2.4 * B, budget_committed: 0.9 * B, budget_actual: 0.6 * B, health: 'amber', health_note: 'Chờ Lab chốt công thức', objective: 'Lên kệ 3 sàn + 500 điểm GT', members: [{ user_id: U.mkt.id, role: 'PM' }, { user_id: U.lab.id, role: 'R&D' }, { user_id: U.factory.id, role: 'Sản xuất' }], finance_confirmed: false }),
-    base({ code: 'PRJ-103', name: 'Pilot MARIA Command Center', goal_id: goals[6].id, sponsor_id: U.coo.id, pm_id: U.dx.id, department_id: D.CDS.id, status: 'active', start_date: day(-14), end_date: day(76), baseline_end: day(76), budget_baseline: 0.5 * B, budget_committed: 0.1 * B, budget_actual: 0.05 * B, health: 'green', health_note: '', objective: 'MVP 90 ngày', members: [{ user_id: U.dx.id, role: 'PM' }, { user_id: U.it.id, role: 'Kỹ thuật' }], finance_confirmed: false }),
-    base({ code: 'PRJ-104', name: 'Mở rộng kênh MT miền Bắc', goal_id: goals[0].id, sponsor_id: U.ceo.id, pm_id: U.sales.id, department_id: D.KD.id, status: 'draft', start_date: day(20), end_date: day(200), baseline_end: null, budget_baseline: 1.6 * B, budget_committed: 0, budget_actual: 0, health: 'green', objective: '120 điểm bán MT mới', members: [{ user_id: U.sales.id, role: 'PM' }], finance_confirmed: false }),
+    base({ code: 'DA-001', name: 'Triển khai WMS quét mã lô', goal_id: goals[4].id, sponsor_id: U.coo.id, pm_id: U.wh.id, department_id: D.KV.id, status: 'active', start_date: day(-60), end_date: day(40), baseline_end: day(25), budget_baseline: 0.8 * B, budget_committed: 0.35 * B, budget_actual: 0.31 * B, health: 'red', health_note: 'Dependency tích hợp OMS trễ 10 ngày', objective: 'Quản lý tồn theo lô/hạn dùng, OTIF +4 điểm', scope_in: 'Kho Bình Dương, 2 tuyến', scope_out: 'Kho Hà Nội', members: [{ user_id: U.wh.id, role: 'PM' }, { user_id: U.dx.id, role: 'Tích hợp' }, { user_id: U.purchase.id, role: 'Thành viên' }], finance_confirmed: false, benefit: 'Giảm chênh lệch tồn' }),
+    base({ code: 'DA-004', name: 'Ra mắt HINICE Bưởi 2027', goal_id: goals[3].id, sponsor_id: U.ceo.id, pm_id: U.mkt.id, department_id: D.MKT.id, status: 'active', start_date: day(-40), end_date: day(75), baseline_end: day(75), budget_baseline: 2.4 * B, budget_committed: 0.9 * B, budget_actual: 0.6 * B, health: 'amber', health_note: 'Chờ Lab chốt công thức', objective: 'Lên kệ 3 sàn + 500 điểm GT', members: [{ user_id: U.mkt.id, role: 'PM' }, { user_id: U.lab.id, role: 'R&D' }, { user_id: U.factory.id, role: 'Sản xuất' }], finance_confirmed: false }),
+    base({ code: 'DA-002', name: 'Pilot MARIA Command Center', goal_id: goals[6].id, sponsor_id: U.coo.id, pm_id: U.dx.id, department_id: D.CDS.id, status: 'active', start_date: day(-14), end_date: day(76), baseline_end: day(76), budget_baseline: 0.5 * B, budget_committed: 0.1 * B, budget_actual: 0.05 * B, health: 'green', health_note: '', objective: 'MVP 90 ngày', members: [{ user_id: U.dx.id, role: 'PM' }, { user_id: U.it.id, role: 'Kỹ thuật' }], finance_confirmed: false }),
+    base({ code: 'DA-003', name: 'Mở rộng kênh MT miền Bắc', goal_id: goals[0].id, sponsor_id: U.ceo.id, pm_id: U.sales.id, department_id: D.KD.id, status: 'draft', start_date: day(20), end_date: day(200), baseline_end: null, budget_baseline: 1.6 * B, budget_committed: 0, budget_actual: 0, health: 'green', objective: '120 điểm bán MT mới', members: [{ user_id: U.sales.id, role: 'PM' }], finance_confirmed: false }),
   ])
   const wbs = add('wbs_items', [
     base({ project_id: prj[0].id, code: '1', title: 'Khảo sát quy trình kho', owner_id: U.wh.id, weight: 15, start: day(-60), end: day(-45), baseline_start: day(-60), baseline_end: day(-45), progress: 100, parent_id: null }),
@@ -267,7 +268,7 @@ export function buildSeed(): Record<string, R[]> {
   ])
 
   // ---------- meetings & decisions ----------
-  const mt1 = base({ code: 'MT-2651', title: 'Giao ban BGĐ tuần 51', start_at: d(-1, 8), end_at: d(-1, 10), actual_minutes: 135, location: 'Phòng họp tầng 3 / Google Meet', chair_id: U.coo.id, secretary_id: U.dx.id, status: 'done', recurrence_key: 'weekly-bgd', attendees: ['ceo', 'coo', 'sales', 'fin', 'factory', 'wh', 'purchase'].map((c) => ({ user_id: U[c].id, rsvp: 'yes', attended: c !== 'purchase', absence_reason: c === 'purchase' ? 'Đi gặp nhà cung cấp' : null })), agenda: [
+  const mt1 = base({ code: 'MT-001', title: 'Giao ban BGĐ tuần 51', start_at: d(-1, 8), end_at: d(-1, 10), actual_minutes: 135, location: 'Phòng họp tầng 3 / Google Meet', chair_id: U.coo.id, secretary_id: U.dx.id, status: 'done', recurrence_key: 'weekly-bgd', attendees: ['ceo', 'coo', 'sales', 'fin', 'factory', 'wh', 'purchase'].map((c) => ({ user_id: U[c].id, rsvp: 'yes', attended: c !== 'purchase', absence_reason: c === 'purchase' ? 'Đi gặp nhà cung cấp' : null })), agenda: [
     { title: 'Doanh thu tháng 12 & dự báo', owner_id: U.sales.id, minutes: 20, decision_needed: false },
     { title: 'Kế hoạch cung ứng Tết', owner_id: U.purchase.id, minutes: 30, decision_needed: true },
     { title: 'Tiến độ WMS', owner_id: U.wh.id, minutes: 15, decision_needed: false },
@@ -277,13 +278,13 @@ export function buildSeed(): Record<string, R[]> {
       { key: 'a1', title: 'Xác nhận kế hoạch cung ứng nguyên liệu Tết', owner_id: U.purchase.id, reviewer_id: U.coo.id, due_at: d(4), acceptance: 'Có kế hoạch nguyên liệu được xác nhận', department_id: D.MH.id },
       { key: 'a2', title: 'Cập nhật kế hoạch sản xuất tháng 1 theo nhu cầu mới', owner_id: U.factory.id, reviewer_id: U.coo.id, due_at: d(6), acceptance: 'Kế hoạch SX v2 được duyệt', department_id: D.NM.id },
     ] })
-  const mt0 = base({ code: 'MT-2650', title: 'Giao ban BGĐ tuần 50', start_at: d(-8, 8), end_at: d(-8, 10), actual_minutes: 110, location: 'Phòng họp tầng 3', chair_id: U.coo.id, secretary_id: U.dx.id, status: 'done', recurrence_key: 'weekly-bgd', attendees: ['ceo', 'coo', 'sales', 'fin'].map((c) => ({ user_id: U[c].id, rsvp: 'yes', attended: true })), agenda: [{ title: 'Công nợ quá hạn', owner_id: U.fin.id, minutes: 20, decision_needed: true }], documents: [], minutes: { status: 'confirmed', content: 'Rà soát công nợ quá hạn kênh GT.', conclusions: 'Kinh doanh thu hồi công nợ >60 ngày trước 31/12.', author_id: U.dx.id, confirmer_id: U.coo.id, confirmed_at: d(-7) }, actions: [] })
-  const mt2 = base({ code: 'MT-2652', title: 'Giao ban BGĐ tuần 52', start_at: d(6, 8), end_at: d(6, 10), location: 'Phòng họp tầng 3', chair_id: U.coo.id, secretary_id: U.dx.id, status: 'scheduled', recurrence_key: 'weekly-bgd', attendees: ['ceo', 'coo', 'sales', 'fin', 'factory'].map((c) => ({ user_id: U[c].id, rsvp: 'pending' })), agenda: [], documents: [], minutes: { status: 'draft', content: '' }, actions: [] })
-  const mt3 = base({ code: 'MT-OPS-12', title: 'Họp chất lượng lô KAHLA', start_at: d(1, 14), end_at: d(1, 15), location: 'Nhà máy', chair_id: U.qa.id, status: 'scheduled', attendees: ['qa', 'factory', 'staffqa'].map((c) => ({ user_id: U[c].id, rsvp: 'yes' })), agenda: [{ title: 'Kết quả điều tra lô L2612', owner_id: U.qa.id, minutes: 30 }], documents: [], minutes: { status: 'draft', content: '' }, actions: [] })
+  const mt0 = base({ code: 'MT-000', title: 'Giao ban BGĐ tuần 50', start_at: d(-8, 8), end_at: d(-8, 10), actual_minutes: 110, location: 'Phòng họp tầng 3', chair_id: U.coo.id, secretary_id: U.dx.id, status: 'done', recurrence_key: 'weekly-bgd', attendees: ['ceo', 'coo', 'sales', 'fin'].map((c) => ({ user_id: U[c].id, rsvp: 'yes', attended: true })), agenda: [{ title: 'Công nợ quá hạn', owner_id: U.fin.id, minutes: 20, decision_needed: true }], documents: [], minutes: { status: 'confirmed', content: 'Rà soát công nợ quá hạn kênh GT.', conclusions: 'Kinh doanh thu hồi công nợ >60 ngày trước 31/12.', author_id: U.dx.id, confirmer_id: U.coo.id, confirmed_at: d(-7) }, actions: [] })
+  const mt2 = base({ code: 'MT-002', title: 'Giao ban BGĐ tuần 52', start_at: d(6, 8), end_at: d(6, 10), location: 'Phòng họp tầng 3', chair_id: U.coo.id, secretary_id: U.dx.id, status: 'scheduled', recurrence_key: 'weekly-bgd', attendees: ['ceo', 'coo', 'sales', 'fin', 'factory'].map((c) => ({ user_id: U[c].id, rsvp: 'pending' })), agenda: [], documents: [], minutes: { status: 'draft', content: '' }, actions: [] })
+  const mt3 = base({ code: 'MT-003', title: 'Họp chất lượng lô KAHLA', start_at: d(1, 14), end_at: d(1, 15), location: 'Nhà máy', chair_id: U.qa.id, status: 'scheduled', attendees: ['qa', 'factory', 'staffqa'].map((c) => ({ user_id: U[c].id, rsvp: 'yes' })), agenda: [{ title: 'Kết quả điều tra lô L2612', owner_id: U.qa.id, minutes: 30 }], documents: [], minutes: { status: 'draft', content: '' }, actions: [] })
   add('meetings', [mt0, mt1, mt2, mt3])
   add('meeting_templates', [base({ code: 'weekly-bgd', title: 'Giao ban BGĐ hằng tuần', rrule: 'Thứ 2 hằng tuần 8:00–10:00', exceptions: ['Nghỉ Tết Nguyên đán'], members: ['ceo', 'coo', 'sales', 'fin', 'factory'].map((c) => U[c].id) })])
-  const dec0 = base({ code: 'QĐ-2026-118', meeting_id: mt0.id, title: 'Thu hồi công nợ GT quá hạn > 60 ngày', content: 'Kinh doanh chịu trách nhiệm thu hồi trước 31/12.', basis: 'Báo cáo công nợ tuần 50', status: 'issued', issued_at: d(-7), signer_id: U.coo.id, effective_from: day(-7), scope: 'Kinh doanh, Kế toán' })
-  const dec1 = base({ code: 'QĐ-2026-121', meeting_id: mt1.id, title: 'Tăng dự trữ nguyên liệu cho mùa Tết', content: 'Tăng 20% dự trữ 12 nguyên liệu chính; Mua hàng xác nhận kế hoạch cung ứng.', basis: 'Dự báo nhu cầu Tết của Kinh doanh', status: 'draft', scope: 'Mua hàng, Nhà máy, Tài chính' })
+  const dec0 = base({ code: 'QD-001', meeting_id: mt0.id, title: 'Thu hồi công nợ GT quá hạn > 60 ngày', content: 'Kinh doanh chịu trách nhiệm thu hồi trước 31/12.', basis: 'Báo cáo công nợ tuần 50', status: 'issued', issued_at: d(-7), signer_id: U.coo.id, effective_from: day(-7), scope: 'Kinh doanh, Kế toán' })
+  const dec1 = base({ code: 'QD-002', meeting_id: mt1.id, title: 'Tăng dự trữ nguyên liệu cho mùa Tết', content: 'Tăng 20% dự trữ 12 nguyên liệu chính; Mua hàng xác nhận kế hoạch cung ứng.', basis: 'Dự báo nhu cầu Tết của Kinh doanh', status: 'draft', scope: 'Mua hàng, Nhà máy, Tài chính' })
   add('decisions', [dec0, dec1])
 
   // ---------- tasks ----------
@@ -292,24 +293,24 @@ export function buildSeed(): Record<string, R[]> {
     const tk = base({ code, title, description: extra.description ?? '', department_id: D[dep].id, owner_id: U[owner].id, reviewer_id: reviewer ? U[reviewer].id : null, contributors: [], status, due_at: d(dueOffset, 17), original_due_at: d(dueOffset, 17), priority: prio, progress: { draft: 0, assigned: 0, accepted: 0, in_progress: 40, submitted: 90, completed: 100, cancelled: 0 }[status] ?? 0, acceptance: [{ text: 'Kết quả đạt yêu cầu', required: true, evidence: status === 'submitted' || status === 'completed' ? 'Đính kèm báo cáo' : null }], created_by: U.coo.id, history: [], comments: [], ...extra })
     tasks.push(tk); return tk
   }
-  mkT('T-1001', 'Thu hồi công nợ GT quá hạn > 60 ngày', 'KD', 'sales', 'fin', 'in_progress', 12, 'P1', { source: { type: 'decision', id: dec0.id, label: dec0.code } })
-  mkT('T-1002', 'Chốt danh sách SKU Tết với 3 sàn', 'KD', 'staff', 'sales', 'in_progress', -2, 'P1', { project_id: null, kr_id: krs[5]?.id })
-  mkT('T-1003', 'Báo cáo đối soát doanh thu tháng 11', 'KT', 'fin', 'coo', 'submitted', -1, 'P1')
-  mkT('T-1004', 'Hoàn tất tích hợp OMS ↔ WMS', 'CDS', 'dx', 'wh', 'in_progress', 10, 'P0', { project_id: prj[0].id, wbs_id: wbs[2].id })
-  mkT('T-1005', 'Đào tạo nhân viên kho quét mã lô', 'KV', 'wh', 'coo', 'assigned', 20, 'P2', { project_id: prj[0].id, wbs_id: wbs[3].id })
-  mkT('T-1006', 'Chốt công thức HINICE Bưởi', 'LAB', 'lab', 'ceo', 'in_progress', -5, 'P0', { project_id: prj[1].id })
-  mkT('T-1007', 'Thiết kế bao bì HINICE Bưởi', 'MKT', 'mkt', 'ceo', 'in_progress', 15, 'P1', { project_id: prj[1].id })
-  mkT('T-1008', 'Kiểm tra lô KAHLA L2612-HN-0458', 'QAQC', 'staffqa', 'qa', 'accepted', 1, 'P0')
-  mkT('T-1009', 'Lập kế hoạch tuyển dụng Q1/2027', 'NS', 'hr', 'coo', 'draft', 25, 'P2')
-  mkT('T-1010', 'Kịch bản livestream tuần 52', 'MKT', 'staffmkt', 'mkt', 'completed', -3, 'P2', { completed_at: d(-4) })
-  mkT('T-1011', 'Rà soát định mức nguyên liệu', 'NM', 'factory', 'coo', 'completed', -10, 'P1', { completed_at: d(-9) })
-  mkT('T-1012', 'Cập nhật SOP nhập kho', 'KV', 'wh', 'qa', 'completed', -6, 'P2', { completed_at: d(-4) })
-  mkT('T-1013', 'Báo giá 2 nhà cung cấp bao bì', 'MH', 'purchase', 'coo', 'in_progress', -4, 'P1')
-  mkT('T-1014', 'Đối soát phí sàn Shopee tháng 11', 'KT', 'fin', 'coo', 'assigned', 3, 'P1')
-  mkT('T-1015', 'Kế hoạch quảng cáo Tết KAHLA', 'MKT', 'mkt', 'coo', 'submitted', 2, 'P1')
-  mkT('T-1016', 'Chuẩn hoá danh mục SKU trên MCC', 'CDS', 'dx', 'coo', 'completed', -12, 'P2', { completed_at: d(-14) })
-  mkT('T-1017', 'Phản hồi khiếu nại khách hàng #KN-8812', 'KD', 'staff', 'sales', 'submitted', 0, 'P1')
-  mkT('T-1018', 'Kiểm kê cuối năm', 'KV', 'wh', 'fin', 'assigned', 11, 'P1', { contributors: [U.fin.id] })
+  mkT('CV-001', 'Thu hồi công nợ GT quá hạn > 60 ngày', 'KD', 'sales', 'fin', 'in_progress', 12, 'P1', { source: { type: 'decision', id: dec0.id, label: dec0.code } })
+  mkT('CV-002', 'Chốt danh sách SKU Tết với 3 sàn', 'KD', 'staff', 'sales', 'in_progress', -2, 'P1', { project_id: null, kr_id: krs[5]?.id })
+  mkT('CV-003', 'Báo cáo đối soát doanh thu tháng 11', 'KT', 'fin', 'coo', 'submitted', -1, 'P1')
+  mkT('CV-004', 'Hoàn tất tích hợp OMS ↔ WMS', 'CDS', 'dx', 'wh', 'in_progress', 10, 'P0', { project_id: prj[0].id, wbs_id: wbs[2].id })
+  mkT('CV-005', 'Đào tạo nhân viên kho quét mã lô', 'KV', 'wh', 'coo', 'assigned', 20, 'P2', { project_id: prj[0].id, wbs_id: wbs[3].id })
+  mkT('CV-006', 'Chốt công thức HINICE Bưởi', 'LAB', 'lab', 'ceo', 'in_progress', -5, 'P0', { project_id: prj[1].id })
+  mkT('CV-007', 'Thiết kế bao bì HINICE Bưởi', 'MKT', 'mkt', 'ceo', 'in_progress', 15, 'P1', { project_id: prj[1].id })
+  mkT('CV-008', 'Kiểm tra lô KAHLA L2612-HN-0458', 'QAQC', 'staffqa', 'qa', 'accepted', 1, 'P0')
+  mkT('CV-009', 'Lập kế hoạch tuyển dụng Q1/2027', 'NS', 'hr', 'coo', 'draft', 25, 'P2')
+  mkT('CV-010', 'Kịch bản livestream tuần 52', 'MKT', 'staffmkt', 'mkt', 'completed', -3, 'P2', { completed_at: d(-4) })
+  mkT('CV-011', 'Rà soát định mức nguyên liệu', 'NM', 'factory', 'coo', 'completed', -10, 'P1', { completed_at: d(-9) })
+  mkT('CV-012', 'Cập nhật SOP nhập kho', 'KV', 'wh', 'qa', 'completed', -6, 'P2', { completed_at: d(-4) })
+  mkT('CV-013', 'Báo giá 2 nhà cung cấp bao bì', 'MH', 'purchase', 'coo', 'in_progress', -4, 'P1')
+  mkT('CV-014', 'Đối soát phí sàn Shopee tháng 11', 'KT', 'fin', 'coo', 'assigned', 3, 'P1')
+  mkT('CV-015', 'Kế hoạch quảng cáo Tết KAHLA', 'MKT', 'mkt', 'coo', 'submitted', 2, 'P1')
+  mkT('CV-016', 'Chuẩn hoá danh mục SKU trên MCC', 'CDS', 'dx', 'coo', 'completed', -12, 'P2', { completed_at: d(-14) })
+  mkT('CV-017', 'Phản hồi khiếu nại khách hàng #KN-8812', 'KD', 'staff', 'sales', 'submitted', 0, 'P1')
+  mkT('CV-018', 'Kiểm kê cuối năm', 'KV', 'wh', 'fin', 'assigned', 11, 'P1', { contributors: [U.fin.id] })
   add('tasks', tasks)
   add('task_templates', [
     base({ code: 'REC-01', title: 'Báo cáo tuần phòng Kinh doanh', department_id: D.KD.id, owner_id: U.sales.id, reviewer_id: U.coo.id, rrule: 'weekly', weekday: 5, time: '16:00', timezone: 'Asia/Ho_Chi_Minh', end_date: '2027-06-30', priority: 'P2', status: 'active', last_generated_key: null }),
@@ -318,11 +319,11 @@ export function buildSeed(): Record<string, R[]> {
   add('extension_requests', [base({ task_id: tasks[1].id, requester_id: U.staff.id, proposed_due_at: d(3, 17), reason: 'Sàn TikTok đổi quy định danh mục', status: 'pending', approver_id: U.sales.id })])
 
   // ---------- planning ----------
-  const plKD = base({ code: 'PL-KD-2701', family_id: 'fam-kd-2701', title: 'Kế hoạch bán hàng tháng 01/2027', department_id: D.KD.id, period: '2027-01', plan_type: 'monthly', owner_id: U.sales.id, status: 'effective', version_no: 1, depends_on_plan_id: null, items: [{ title: 'Doanh thu thuần', target: '21 tỷ', owner: 'sales' }, { title: 'Nhu cầu HINICE Bưởi Xanh 435g', target: '42.000 chai', owner: 'sales' }], target: '21 tỷ' })
-  const plNM = base({ code: 'PL-NM-2701', family_id: 'fam-nm-2701', title: 'Kế hoạch sản xuất tháng 01/2027', department_id: D.NM.id, period: '2027-01', plan_type: 'monthly', owner_id: U.factory.id, status: 'effective', version_no: 1, depends_on_plan_id: 'fam-kd-2701', items: [{ title: 'Sản lượng', target: '460.000 sp' }], target: '460.000 sp' })
-  const plMH = base({ code: 'PL-MH-2701', family_id: 'fam-mh-2701', title: 'Kế hoạch mua hàng tháng 01/2027', department_id: D.MH.id, period: '2027-01', plan_type: 'monthly', owner_id: U.purchase.id, status: 'effective', version_no: 1, depends_on_plan_id: 'fam-nm-2701', items: [{ title: 'Nguyên liệu chính', target: '12 mã' }], target: '12 mã NL' })
-  const plKD2 = base({ code: 'PL-KD-2701', family_id: 'fam-kd-2701', title: 'Kế hoạch bán hàng tháng 01/2027 (v2 – tăng nhu cầu Tết)', department_id: D.KD.id, period: '2027-01', plan_type: 'monthly', owner_id: U.sales.id, status: 'submitted', version_no: 2, depends_on_plan_id: null, change_reason: 'Nhu cầu Tết tăng 20% theo dữ liệu đặt hàng NPP', items: [{ title: 'Doanh thu thuần', target: '24 tỷ', owner: 'sales' }, { title: 'Nhu cầu HINICE Bưởi Xanh 435g', target: '50.000 chai', owner: 'sales' }], target: '24 tỷ' })
-  const plMaster = base({ code: 'PL-MASTER-2701', family_id: 'fam-master-2701', title: 'Kế hoạch tổng thể tháng 01/2027', department_id: D.BGD.id, period: '2027-01', plan_type: 'master', owner_id: U.coo.id, status: 'approved', version_no: 1, items: [{ title: 'Doanh thu', target: '21 tỷ' }, { title: 'OTIF', target: '95%' }, { title: 'Ra mắt HINICE Bưởi', target: 'Mốc 15/02' }], target: '21 tỷ' })
+  const plKD = base({ code: 'KH-001', family_id: 'fam-kd-2701', title: 'Kế hoạch bán hàng tháng 01/2027', department_id: D.KD.id, period: '2027-01', plan_type: 'monthly', owner_id: U.sales.id, status: 'effective', version_no: 1, depends_on_plan_id: null, items: [{ title: 'Doanh thu thuần', target: '21 tỷ', owner: 'sales' }, { title: 'Nhu cầu HINICE Bưởi Xanh 435g', target: '42.000 chai', owner: 'sales' }], target: '21 tỷ' })
+  const plNM = base({ code: 'KH-002', family_id: 'fam-nm-2701', title: 'Kế hoạch sản xuất tháng 01/2027', department_id: D.NM.id, period: '2027-01', plan_type: 'monthly', owner_id: U.factory.id, status: 'effective', version_no: 1, depends_on_plan_id: 'fam-kd-2701', items: [{ title: 'Sản lượng', target: '460.000 sp' }], target: '460.000 sp' })
+  const plMH = base({ code: 'KH-003', family_id: 'fam-mh-2701', title: 'Kế hoạch mua hàng tháng 01/2027', department_id: D.MH.id, period: '2027-01', plan_type: 'monthly', owner_id: U.purchase.id, status: 'effective', version_no: 1, depends_on_plan_id: 'fam-nm-2701', items: [{ title: 'Nguyên liệu chính', target: '12 mã' }], target: '12 mã NL' })
+  const plKD2 = base({ code: 'KH-001', family_id: 'fam-kd-2701', title: 'Kế hoạch bán hàng tháng 01/2027 (v2 – tăng nhu cầu Tết)', department_id: D.KD.id, period: '2027-01', plan_type: 'monthly', owner_id: U.sales.id, status: 'submitted', version_no: 2, depends_on_plan_id: null, change_reason: 'Nhu cầu Tết tăng 20% theo dữ liệu đặt hàng NPP', items: [{ title: 'Doanh thu thuần', target: '24 tỷ', owner: 'sales' }, { title: 'Nhu cầu HINICE Bưởi Xanh 435g', target: '50.000 chai', owner: 'sales' }], target: '24 tỷ' })
+  const plMaster = base({ code: 'KH-000', family_id: 'fam-master-2701', title: 'Kế hoạch tổng thể tháng 01/2027', department_id: D.BGD.id, period: '2027-01', plan_type: 'master', owner_id: U.coo.id, status: 'approved', version_no: 1, items: [{ title: 'Doanh thu', target: '21 tỷ' }, { title: 'OTIF', target: '95%' }, { title: 'Ra mắt HINICE Bưởi', target: 'Mốc 15/02' }], target: '21 tỷ' })
   add('plans', [plMaster, plKD, plNM, plMH, plKD2])
   add('sla_policies', [
     base({ service_type: 'plan_impact', name: 'Đánh giá ảnh hưởng kế hoạch', priority: 'P1', hours: 16, business_hours: '8:00–17:00 T2–T6', escalate_to: 'COO' }),
@@ -331,10 +332,10 @@ export function buildSeed(): Record<string, R[]> {
     base({ service_type: 'purchase', name: 'Mua hàng gấp', priority: 'P0', hours: 8, business_hours: '24/7', escalate_to: 'COO' }),
   ])
   add('coordination_requests', [
-    base({ code: 'YC-301', title: 'Cung cấp số liệu tồn kho thành phẩm cho dự báo Tết', requester_department_id: D.KD.id, receiver_department_id: D.KV.id, service_type: 'data_request', priority: 'P2', status: 'accepted', due_at: d(-1), output: 'File tồn kho theo SKU', evidence: null, created_by: U.sales.id }),
-    base({ code: 'YC-302', title: 'Kiểm nghiệm mẫu nguyên liệu tinh dầu bưởi lô mới', requester_department_id: D.MH.id, receiver_department_id: D.QAQC.id, service_type: 'qa_check', priority: 'P1', status: 'open', due_at: d(2), output: 'Phiếu kiểm nghiệm', evidence: null, created_by: U.purchase.id }),
-    base({ code: 'YC-303', title: 'Ước tính chi phí bao bì mới', requester_department_id: D.MKT.id, receiver_department_id: D.MH.id, service_type: 'data_request', priority: 'P2', status: 'completed', due_at: d(-6), completed_at: d(-7), output: 'Báo giá', evidence: 'BG-0912.pdf', created_by: U.mkt.id, feedback: 4 }),
-    base({ code: 'YC-304', title: 'Đối soát công nợ NPP miền Tây', requester_department_id: D.KT.id, receiver_department_id: D.KD.id, service_type: 'data_request', priority: 'P2', status: 'completed', due_at: d(-10), completed_at: d(-8), output: 'Biên bản đối soát', evidence: 'DS-NPP.pdf', created_by: U.fin.id, reopen_count: 1, feedback: 3 }),
+    base({ code: 'LH-001', title: 'Cung cấp số liệu tồn kho thành phẩm cho dự báo Tết', requester_department_id: D.KD.id, receiver_department_id: D.KV.id, service_type: 'data_request', priority: 'P2', status: 'accepted', due_at: d(-1), output: 'File tồn kho theo SKU', evidence: null, created_by: U.sales.id }),
+    base({ code: 'LH-002', title: 'Kiểm nghiệm mẫu nguyên liệu tinh dầu bưởi lô mới', requester_department_id: D.MH.id, receiver_department_id: D.QAQC.id, service_type: 'qa_check', priority: 'P1', status: 'open', due_at: d(2), output: 'Phiếu kiểm nghiệm', evidence: null, created_by: U.purchase.id }),
+    base({ code: 'LH-003', title: 'Ước tính chi phí bao bì mới', requester_department_id: D.MKT.id, receiver_department_id: D.MH.id, service_type: 'data_request', priority: 'P2', status: 'completed', due_at: d(-6), completed_at: d(-7), output: 'Báo giá', evidence: 'BG-0912.pdf', created_by: U.mkt.id, feedback: 4 }),
+    base({ code: 'LH-004', title: 'Đối soát công nợ NPP miền Tây', requester_department_id: D.KT.id, receiver_department_id: D.KD.id, service_type: 'data_request', priority: 'P2', status: 'completed', due_at: d(-10), completed_at: d(-8), output: 'Biên bản đối soát', evidence: 'DS-NPP.pdf', created_by: U.fin.id, reopen_count: 1, feedback: 3 }),
   ])
   add('raci_assignments', [
     base({ process: 'Kế hoạch cung ứng tháng', R: [D.MH.id], A: D.BGD.id, A_user_id: U.coo.id, C: [D.NM.id, D.KD.id], I: [D.KT.id] }),
@@ -343,7 +344,7 @@ export function buildSeed(): Record<string, R[]> {
   ])
 
   // ---------- reports ----------
-  const rtW = base({ code: 'RPT-WEEK-BGD', name: 'Báo cáo tuần BGĐ', owner_id: U.coo.id, cadence: 'weekly', audience: 'BGĐ', template_version: 2, sections: [
+  const rtW = base({ code: 'BC-004', name: 'Báo cáo tuần BGĐ', owner_id: U.coo.id, cadence: 'weekly', audience: 'BGĐ', template_version: 2, sections: [
     { title: 'Doanh thu thuần', metric_code: 'net_revenue', required: true },
     { title: 'Biên lợi nhuận gộp', metric_code: 'gross_margin', required: true },
     { title: 'Tiền khả dụng', metric_code: 'cash_available', required: true },
@@ -351,12 +352,12 @@ export function buildSeed(): Record<string, R[]> {
     { title: 'Sản lượng sản xuất', metric_code: 'production_output', required: false },
     { title: 'OTIF', metric_code: 'otif', required: false },
   ], status: 'active' })
-  const rtD = base({ code: 'RPT-MONTH-KD', name: 'Báo cáo tháng phòng Kinh doanh', owner_id: U.sales.id, cadence: 'monthly', audience: 'COO, Kinh doanh', template_version: 1, sections: [{ title: 'Doanh thu thuần', metric_code: 'net_revenue', required: true }, { title: 'Tỷ lệ trả hàng', metric_code: 'return_rate', required: true }], status: 'active', department_id: D.KD.id })
+  const rtD = base({ code: 'BC-003', name: 'Báo cáo tháng phòng Kinh doanh', owner_id: U.sales.id, cadence: 'monthly', audience: 'COO, Kinh doanh', template_version: 1, sections: [{ title: 'Doanh thu thuần', metric_code: 'net_revenue', required: true }, { title: 'Tỷ lệ trả hàng', metric_code: 'return_rate', required: true }], status: 'active', department_id: D.KD.id })
   add('report_templates', [rtW, rtD])
   add('report_schedules', [base({ template_id: rtW.id, rrule: 'Thứ 6 hằng tuần 15:00', deadline: 'Thứ 6 17:00', preparer_id: U.dx.id, reviewer_id: U.coo.id, recipients: [U.ceo.id, U.coo.id], enabled: true }), base({ template_id: rtD.id, rrule: 'Ngày 3 hằng tháng', deadline: 'Ngày 5', preparer_id: U.staff.id, reviewer_id: U.sales.id, recipients: [U.coo.id], enabled: true })])
   add('report_runs', [
-    base({ code: 'RUN-W51', template_id: rtW.id, title: 'Báo cáo tuần BGĐ – tuần 51', period: P, status: 'draft', preparer_id: U.dx.id, reviewer_id: U.coo.id, sections: [], causes: [] }),
-    base({ code: 'RUN-M11-KD', template_id: rtD.id, title: 'Báo cáo tháng 11 – Kinh doanh', period: PP, status: 'published', preparer_id: U.staff.id, reviewer_id: U.sales.id, department_id: D.KD.id, published_at: d(-15), locked: true, snapshot_id: 'snap_m11kd', generated_at: d(-16), sections: [{ title: 'Doanh thu thuần', metric_code: 'net_revenue', required: true, value: 17.4 * B, target: 18.4 * B, unit: 'VND', quality: 'valid', as_of: d(-16), source: 'Kế toán (MISA)' }, { title: 'Tỷ lệ trả hàng', metric_code: 'return_rate', required: true, value: 7.8, target: 5, unit: '%', quality: 'valid', as_of: d(-16), source: 'OMS sàn' }], causes: [{ metric: 'Doanh thu thuần', reason: 'Thiếu hàng 2 SKU KAHLA tuần 46', evidence: 'Báo cáo OOS', action: 'Tăng tồn an toàn', due: day(5), owner_id: U.sales.id }] }),
+    base({ code: 'BC-004', template_id: rtW.id, title: 'Báo cáo tuần BGĐ – tuần 51', period: P, status: 'draft', preparer_id: U.dx.id, reviewer_id: U.coo.id, sections: [], causes: [] }),
+    base({ code: 'BC-003', template_id: rtD.id, title: 'Báo cáo tháng 11 – Kinh doanh', period: PP, status: 'published', preparer_id: U.staff.id, reviewer_id: U.sales.id, department_id: D.KD.id, published_at: d(-15), locked: true, snapshot_id: 'snap_m11kd', generated_at: d(-16), sections: [{ title: 'Doanh thu thuần', metric_code: 'net_revenue', required: true, value: 17.4 * B, target: 18.4 * B, unit: 'VND', quality: 'valid', as_of: d(-16), source: 'Kế toán (MISA)' }, { title: 'Tỷ lệ trả hàng', metric_code: 'return_rate', required: true, value: 7.8, target: 5, unit: '%', quality: 'valid', as_of: d(-16), source: 'OMS sàn' }], causes: [{ metric: 'Doanh thu thuần', reason: 'Thiếu hàng 2 SKU KAHLA tuần 46', evidence: 'Báo cáo OOS', action: 'Tăng tồn an toàn', due: day(5), owner_id: U.sales.id }] }),
   ])
   add('report_deliveries', [])
 
@@ -368,27 +369,27 @@ export function buildSeed(): Record<string, R[]> {
     base({ code: 'policy', name: 'Ban hành quy chế', schema_version: 1, fields: ['title', 'reason'], owner_id: U.coo.id, status: 'draft' }),
   ])
   add('approval_policies', [
-    base({ code: 'POL-PUR-S', type_code: 'purchase', policy_version: 3, min_amount: 0, max_amount: 50_000_000, status: 'effective', note: 'Hạn mức giả lập — chờ BGĐ chốt', steps: [{ name: 'Trưởng đơn vị', resolver: 'dept_head', mode: 'any' }] }),
-    base({ code: 'POL-PUR-M', type_code: 'purchase', policy_version: 3, min_amount: 50_000_001, max_amount: 500_000_000, status: 'effective', note: 'Hạn mức giả lập — chờ BGĐ chốt', steps: [{ name: 'Trưởng đơn vị', resolver: 'dept_head', mode: 'any' }, { name: 'Tài chính', resolver: 'role', role: 'FIN_APPROVER', mode: 'any' }, { name: 'COO', resolver: 'role', role: 'COO', mode: 'any' }] }),
-    base({ code: 'POL-PUR-L', type_code: 'purchase', policy_version: 3, min_amount: 500_000_001, max_amount: null, status: 'effective', note: 'Hạn mức giả lập — chờ BGĐ chốt', steps: [{ name: 'Trưởng đơn vị + Tài chính (song song, tất cả)', resolver: 'users', user_ids: [], mode: 'all', dynamic: 'head+fin' }, { name: 'COO', resolver: 'role', role: 'COO', mode: 'any' }, { name: 'CEO', resolver: 'role', role: 'CEO', mode: 'any' }] }),
-    base({ code: 'POL-BUD', type_code: 'budget_extra', policy_version: 1, min_amount: 0, max_amount: null, status: 'effective', note: 'Giả lập', steps: [{ name: 'Tài chính', resolver: 'role', role: 'FIN_APPROVER', mode: 'any' }, { name: 'CEO', resolver: 'role', role: 'CEO', mode: 'any' }] }),
-    base({ code: 'POL-CON', type_code: 'contract', policy_version: 1, min_amount: 0, max_amount: null, status: 'effective', note: 'Giả lập', steps: [{ name: 'COO', resolver: 'role', role: 'COO', mode: 'any' }] }),
+    base({ code: 'POL-01', type_code: 'purchase', policy_version: 3, min_amount: 0, max_amount: 50_000_000, status: 'effective', note: 'Hạn mức giả lập — chờ BGĐ chốt', steps: [{ name: 'Trưởng đơn vị', resolver: 'dept_head', mode: 'any' }] }),
+    base({ code: 'POL-02', type_code: 'purchase', policy_version: 3, min_amount: 50_000_001, max_amount: 500_000_000, status: 'effective', note: 'Hạn mức giả lập — chờ BGĐ chốt', steps: [{ name: 'Trưởng đơn vị', resolver: 'dept_head', mode: 'any' }, { name: 'Tài chính', resolver: 'role', role: 'FIN_APPROVER', mode: 'any' }, { name: 'COO', resolver: 'role', role: 'COO', mode: 'any' }] }),
+    base({ code: 'POL-03', type_code: 'purchase', policy_version: 3, min_amount: 500_000_001, max_amount: null, status: 'effective', note: 'Hạn mức giả lập — chờ BGĐ chốt', steps: [{ name: 'Trưởng đơn vị + Tài chính (song song, tất cả)', resolver: 'users', user_ids: [], mode: 'all', dynamic: 'head+fin' }, { name: 'COO', resolver: 'role', role: 'COO', mode: 'any' }, { name: 'CEO', resolver: 'role', role: 'CEO', mode: 'any' }] }),
+    base({ code: 'POL-04', type_code: 'budget_extra', policy_version: 1, min_amount: 0, max_amount: null, status: 'effective', note: 'Giả lập', steps: [{ name: 'Tài chính', resolver: 'role', role: 'FIN_APPROVER', mode: 'any' }, { name: 'CEO', resolver: 'role', role: 'CEO', mode: 'any' }] }),
+    base({ code: 'POL-05', type_code: 'contract', policy_version: 1, min_amount: 0, max_amount: null, status: 'effective', note: 'Giả lập', steps: [{ name: 'COO', resolver: 'role', role: 'COO', mode: 'any' }] }),
   ])
   // fix dynamic step
-  t.approval_policies.find((p) => p.code === 'POL-PUR-L')!.steps[0] = { name: 'Trưởng đơn vị + Tài chính (song song, tất cả)', resolver: 'users', user_ids: [U.fin.id], mode: 'all', include_dept_head: true }
-  const apr1 = base({ code: 'PD-0911', type_code: 'purchase', title: 'Mua máy quét mã cầm tay cho kho (8 máy)', amount: 96_000_000, currency: 'VND', vendor: 'Nhà cung cấp thiết bị A (giả lập)', reason: 'Phục vụ go-live WMS', department_id: D.KV.id, period: P, requester_id: U.wh.id, status: 'in_review', budget_check: 'in_budget', submitted_at: d(-2), current_step: 1, policy_snapshot: { code: 'POL-PUR-M', version: 3, locked_at: d(-2) }, steps: [
+  t.approval_policies.find((p) => p.code === 'POL-03')!.steps[0] = { name: 'Trưởng đơn vị + Tài chính (song song, tất cả)', resolver: 'users', user_ids: [U.fin.id], mode: 'all', include_dept_head: true }
+  const apr1 = base({ code: 'PD-001', type_code: 'purchase', title: 'Mua máy quét mã cầm tay cho kho (8 máy)', amount: 96_000_000, currency: 'VND', vendor: 'Nhà cung cấp thiết bị A (giả lập)', reason: 'Phục vụ go-live WMS', department_id: D.KV.id, period: P, requester_id: U.wh.id, status: 'in_review', budget_check: 'in_budget', submitted_at: d(-2), current_step: 1, policy_snapshot: { code: 'POL-02', version: 3, locked_at: d(-2) }, steps: [
     { idx: 0, name: 'Trưởng đơn vị', mode: 'any', approver_ids: [U.coo.id], decisions: [{ actor_id: U.coo.id, decision: 'approve', reason: 'Trưởng KV là người đề nghị → chuyển COO', at: d(-1.5) }], status: 'approved' },
     { idx: 1, name: 'Tài chính', mode: 'any', approver_ids: [U.fin.id], decisions: [], status: 'pending' },
     { idx: 2, name: 'COO', mode: 'any', approver_ids: [U.coo.id], decisions: [], status: 'waiting' },
   ] })
-  const apr2 = base({ code: 'PD-0914', type_code: 'purchase', title: 'Mua tinh dầu bưởi bổ sung cho Tết (ngoài ngân sách)', amount: 380_000_000, currency: 'VND', vendor: 'Nhà cung cấp nguyên liệu B (giả lập)', reason: 'Nhu cầu Tết tăng 20%', department_id: D.MH.id, period: P, requester_id: U.purchase.id, status: 'in_review', budget_check: 'over_budget', submitted_at: d(-1), current_step: 0, policy_snapshot: { code: 'POL-PUR-M', version: 3, locked_at: d(-1) }, steps: [
+  const apr2 = base({ code: 'PD-002', type_code: 'purchase', title: 'Mua tinh dầu bưởi bổ sung cho Tết (ngoài ngân sách)', amount: 380_000_000, currency: 'VND', vendor: 'Nhà cung cấp nguyên liệu B (giả lập)', reason: 'Nhu cầu Tết tăng 20%', department_id: D.MH.id, period: P, requester_id: U.purchase.id, status: 'in_review', budget_check: 'over_budget', submitted_at: d(-1), current_step: 0, policy_snapshot: { code: 'POL-02', version: 3, locked_at: d(-1) }, steps: [
     { idx: 0, name: 'Trưởng đơn vị', mode: 'any', approver_ids: [U.coo.id], decisions: [], status: 'pending' },
     { idx: 1, name: 'Tài chính', mode: 'any', approver_ids: [U.fin.id], decisions: [], status: 'waiting' },
     { idx: 2, name: 'COO', mode: 'any', approver_ids: [U.coo.id], decisions: [], status: 'waiting' },
     { idx: 3, name: 'CEO (ngoài ngân sách)', mode: 'any', approver_ids: [U.ceo.id], decisions: [], status: 'waiting' },
   ] })
-  const apr3 = base({ code: 'PD-0915', type_code: 'purchase', title: 'Văn phòng phẩm quý 1', amount: 12_500_000, currency: 'VND', vendor: 'NCC văn phòng phẩm', reason: 'Định kỳ', department_id: D.NS.id, period: P, requester_id: U.hr.id, status: 'draft' })
-  const apr4 = base({ code: 'PD-0890', type_code: 'contract', title: 'Hợp đồng KOC tháng 12', amount: 210_000_000, currency: 'VND', reason: 'Chiến dịch Tết', department_id: D.MKT.id, period: P, requester_id: U.mkt.id, status: 'approved', decided_at: d(-6), submitted_at: d(-8), current_step: 0, policy_snapshot: { code: 'POL-CON', version: 1 }, steps: [{ idx: 0, name: 'COO', mode: 'any', approver_ids: [U.coo.id], decisions: [{ actor_id: U.coo.id, decision: 'approve', at: d(-6) }], status: 'approved' }] })
+  const apr3 = base({ code: 'PD-003', type_code: 'purchase', title: 'Văn phòng phẩm quý 1', amount: 12_500_000, currency: 'VND', vendor: 'NCC văn phòng phẩm', reason: 'Định kỳ', department_id: D.NS.id, period: P, requester_id: U.hr.id, status: 'draft' })
+  const apr4 = base({ code: 'PD-005', type_code: 'contract', title: 'Hợp đồng KOC tháng 12', amount: 210_000_000, currency: 'VND', reason: 'Chiến dịch Tết', department_id: D.MKT.id, period: P, requester_id: U.mkt.id, status: 'approved', decided_at: d(-6), submitted_at: d(-8), current_step: 0, policy_snapshot: { code: 'POL-05', version: 1 }, steps: [{ idx: 0, name: 'COO', mode: 'any', approver_ids: [U.coo.id], decisions: [{ actor_id: U.coo.id, decision: 'approve', at: d(-6) }], status: 'approved' }] })
   add('approval_requests', [apr1, apr2, apr3, apr4])
   add('approval_actions', [])
   add('delegations', [base({ delegator_id: U.coo.id, delegatee_id: U.deputy.id, type_code: 'purchase', max_amount: 100_000_000, start_at: d(5), end_at: d(12), status: 'active', reason: 'COO đi công tác', approved_by: U.ceo.id })])
@@ -396,20 +397,20 @@ export function buildSeed(): Record<string, R[]> {
   // ---------- finance ----------
   const costCenters = ['KD', 'MKT', 'NM', 'MH', 'KV', 'QAQC', 'NS', 'CDS', 'LAB']
   add('budget_snapshots', costCenters.map((c, i) => base({ cost_center_department_id: D[c].id, period: P, budget_version: 'NS-2026-v2', approved: [3.2, 4.5, 6.8, 1.1, 1.4, 0.6, 0.5, 0.7, 1.2][i] * B, actual: [2.9, 4.6, 6.1, 1.25, 1.2, 0.45, 0.42, 0.38, 0.9][i] * B, committed: [0.2, 0.4, 0.5, 0.1, 0.12, 0.05, 0.02, 0.1, 0.1][i] * B, as_of: d(-0.4), stale: false })))
-  const weeks = [8.4, 7.1, 4.6, 5.8, 6.9, 7.4, 8.0, 8.6]
+  const weeks = [7.5, 5.2, 3.6, 6.5, 6.9, 7.4, 8.0, 8.6]
   add('cash_forecasts', weeks.map((close, i) => {
     const opening = i === 0 ? 8.4 : weeks[i - 1]
-    const inflow = [5.6, 4.2, 3.9, 6.1, 5.5, 5.0, 5.4, 5.3][i]
+    const inflow = [3.2, 3.1, 3.5, 5.4, 5.5, 5.0, 5.4, 5.3][i]
     const outflow = opening + inflow - close
-    return base({ week_no: i + 1, week_label: `Tuần ${i + 1}`, week_start: day(i * 7), opening: opening * B, inflow_certain: inflow * 0.7 * B, inflow_estimate: inflow * 0.3 * B, outflow: outflow * B, closing: close * B, buffer: 5 * B, scenario: 'base' })
+    return base({ week_no: i + 1, week_label: `Tuần ${i + 1}`, week_start: day(i * 7), opening: opening * B, inflow_certain: inflow * 0.7 * B, inflow_estimate: inflow * 0.3 * B, outflow: outflow * B, closing: close * B, buffer: 4 * B, scenario: 'base' })
   }))
   add('receivable_snapshots', [
     ['AR', 'NPP Miền Tây (giả lập)', 'KD', 1.2, 0, 0.4, 0.2], ['AR', 'Chuỗi MT A (giả lập)', 'KD', 2.1, 0.6, 0.3, 0], ['AR', 'Shopee (đối soát)', 'KD', 1.4, 0, 0, 0], ['AR', 'NPP Miền Bắc (giả lập)', 'KD', 0.9, 0.5, 0.25, 0.9],
     ['AP', 'NCC nguyên liệu B (giả lập)', 'MH', 1.6, 0.3, 0, 0], ['AP', 'NCC bao bì C (giả lập)', 'MH', 0.8, 0.2, 0.1, 0],
   ].map(([kind, cp, dep, cur, b30, b60, b90]: any) => base({ kind, counterparty: cp, department_id: D[dep].id, current: cur * B, d1_30: b30 * B, d31_60: b60 * B, d60p: b90 * B, as_of: d(-0.4) })))
   add('profitability_facts', [
-    ...[['GT', 6.2, 3.2, 0.31], ['MT', 2.9, 1.5, 0.35], ['ECOM', 5.4, 2.6, 0.92], ['OEM', 2.6, 1.9, 0.02], ['D2C', 1.5, 0.62, 0.11]].map(([k, rev, cogs, fee]: any) => base({ dim: 'channel', key: k, period: P, revenue: rev * B, cogs: cogs * B, fees: fee * B, cogs_complete: true })),
-    ...[['HINICE', 9.8, 4.78], ['KAHLA', 4.1, 2.18], ['NICE', 3.9, null], ['UNASSIGNED', 0.8, null]].map(([k, rev, cogs]: any) => base({ dim: 'brand', key: k, period: P, revenue: rev * B, cogs: cogs === null ? null : cogs * B, fees: 0, cogs_complete: cogs !== null })),
+    ...[['GT', 7.44, 5.02, 0.31], ['MT', 4.65, 3.14, 0.35], ['ECOM', 3.72, 2.51, 0.62], ['OEM', 1.86, 1.26, 0.02], ['D2C', 0.93, 0.63, 0.08]].map(([k, rev, cogs, fee]: any) => base({ dim: 'channel', key: k, period: P, revenue: rev * B, cogs: cogs * B, fees: fee * B, cogs_complete: true })),
+    ...[['HINICE', 9.8, 6.56], ['KAHLA', 4.1, 2.81], ['NICE', 3.9, null], ['UNASSIGNED', 0.8, null]].map(([k, rev, cogs]: any) => base({ dim: 'brand', key: k, period: P, revenue: rev * B, cogs: cogs === null ? null : cogs * B, fees: 0, cogs_complete: cogs !== null })),
     ...[['HN-BX-435', 'HINICE Bưởi Xanh 435g', 'HINICE', 3.6, 1.62], ['HN-GUNG-300', 'HINICE Gừng 300g', 'HINICE', 1.9, 0.95], ['KL-BG-225', 'KAHLA Bergamot 225ml', 'KAHLA', 2.2, 1.21], ['NC-KX-900', 'NICE Kem xả cuộn hút 900g', 'NICE', 1.4, null]].map(([k, name, br, rev, cogs]: any) => base({ dim: 'sku', key: k, name, brand: br, period: P, revenue: rev * B, cogs: cogs === null ? null : cogs * B, fees: 0, cogs_complete: cogs !== null })),
   ])
   add('finance_scenarios', [])
@@ -417,26 +418,26 @@ export function buildSeed(): Record<string, R[]> {
 
   // ---------- risks & alerts ----------
   const risks = add('risk_register', [
-    ['RSK-01', 'Thiếu nguyên liệu tinh dầu bưởi mùa Tết', 'operations', 'MH', 'purchase', 4, 4, 3, 3, 'Hợp đồng khung 2 NCC'],
-    ['RSK-02', 'Dòng tiền xuống dưới ngưỡng đệm', 'finance', 'KT', 'fin', 3, 5, 2, 4, 'Theo dõi dự báo tuần, hạn mức tín dụng'],
-    ['RSK-03', 'Lỗi lô sản phẩm ra thị trường', 'quality', 'QAQC', 'qa', 2, 5, 1, 4, 'Kiểm 100% lô trước xuất'],
-    ['RSK-04', 'Nghỉ việc nhân sự chủ chốt kênh TMĐT', 'people', 'NS', 'hr', 3, 3, 2, 3, 'Kế hoạch kế thừa'],
-    ['RSK-05', 'Mất dữ liệu do sự cố hệ thống', 'it', 'CDS', 'dx', 2, 4, 1, 3, 'Backup mã hoá hằng ngày'],
-    ['RSK-06', 'Phụ thuộc thuật toán sàn TMĐT', 'operations', 'KD', 'sales', 4, 3, 3, 3, 'Đa dạng kênh D2C'],
+    ['RK-01', 'Thiếu nguyên liệu tinh dầu bưởi mùa Tết', 'operations', 'MH', 'purchase', 4, 4, 3, 3, 'Hợp đồng khung 2 NCC'],
+    ['RK-02', 'Dòng tiền xuống dưới ngưỡng đệm', 'finance', 'KT', 'fin', 3, 5, 2, 4, 'Theo dõi dự báo tuần, hạn mức tín dụng'],
+    ['RK-03', 'Lỗi lô sản phẩm ra thị trường', 'quality', 'QAQC', 'qa', 2, 5, 1, 4, 'Kiểm 100% lô trước xuất'],
+    ['RK-04', 'Nghỉ việc nhân sự chủ chốt kênh TMĐT', 'people', 'NS', 'hr', 3, 3, 2, 3, 'Kế hoạch kế thừa'],
+    ['RK-05', 'Mất dữ liệu do sự cố hệ thống', 'it', 'CDS', 'dx', 2, 4, 1, 3, 'Backup mã hoá hằng ngày'],
+    ['RK-06', 'Phụ thuộc thuật toán sàn TMĐT', 'operations', 'KD', 'sales', 4, 3, 3, 3, 'Đa dạng kênh D2C'],
   ].map(([code, title, cat, dep, owner, l, i, rl, ri, ctrl]: any) => base({ code, title, cause: '—', impact: '—', category: cat, department_id: D[dep].id, owner_id: U[owner].id, likelihood: l, impact_score: i, residual_likelihood: rl, residual_impact: ri, controls: ctrl, rubric_version: 'RUB-5x5-v1', review_date: day(30), status: 'open' })))
   const rules = add('alert_rules', [
     base({ code: 'R13-STOCK', name: 'Tồn kho nguyên liệu dưới mức an toàn', trigger: 'metric', metric_code: 'stock_rm_days', operator: '<', threshold: 10, unit: 'ngày tồn', window: '1d', severity: 'high', scope: 'MH/KV/NM', recipients: ['purchase', 'wh', 'factory'].map((c) => U[c].id), ack_sla_h: 4, resolve_sla_h: 48, escalate_to: U.coo.id, enabled: true, rule_version: 2, effective_from: day(-30), freshness_required: '24h', source: 'WMS', risk_id: risks[0].id }),
-    base({ code: 'R11-CASH', name: 'Dự báo tiền dưới ngưỡng đệm', trigger: 'metric', metric_code: 'cash_forecast_min', operator: '<', threshold: 5 * B, unit: 'VND', window: '8 tuần', severity: 'critical', scope: 'Công ty', recipients: [U.fin.id, U.ceo.id, U.coo.id], ack_sla_h: 2, resolve_sla_h: 24, escalate_to: U.ceo.id, enabled: true, rule_version: 1, effective_from: day(-60), freshness_required: '24h', source: 'Kế toán (MISA)', risk_id: risks[1].id }),
+    base({ code: 'R11-CASH', name: 'Dự báo tiền dưới ngưỡng đệm', trigger: 'metric', metric_code: 'cash_forecast_min', operator: '<', threshold: 4 * B, unit: 'VND', window: '8 tuần', severity: 'critical', scope: 'Công ty', recipients: [U.fin.id, U.ceo.id, U.coo.id], ack_sla_h: 2, resolve_sla_h: 24, escalate_to: U.ceo.id, enabled: true, rule_version: 1, effective_from: day(-60), freshness_required: '24h', source: 'Kế toán (MISA)', risk_id: risks[1].id }),
     base({ code: 'R06-KR', name: 'KR thấp hơn đường kế hoạch', trigger: 'metric', metric_code: 'kr_vs_plan', operator: '<', threshold: 80, unit: '% kế hoạch', window: 'kỳ OKR', severity: 'warning', scope: 'OKR', recipients: [], ack_sla_h: 24, resolve_sla_h: 120, escalate_to: U.coo.id, enabled: true, rule_version: 1, effective_from: day(-60), freshness_required: '7d', source: 'MCC' }),
     base({ code: 'R20-SYNC', name: 'Đồng bộ nguồn lỗi', trigger: 'event', metric_code: 'sync.failed', operator: '=', threshold: 1, unit: 'lần', window: '1h', severity: 'high', scope: 'Hệ thống', recipients: [U.dx.id, U.it.id], ack_sla_h: 2, resolve_sla_h: 24, escalate_to: U.coo.id, enabled: true, rule_version: 1, effective_from: day(-60), freshness_required: '-', source: 'MCC' }),
     base({ code: 'R12-AR', name: 'Công nợ quá hạn > 60 ngày', trigger: 'metric', metric_code: 'ar_d60p', operator: '>', threshold: null, unit: 'VND', window: '1d', severity: 'warning', scope: 'KD/KT', recipients: [U.sales.id], ack_sla_h: 24, resolve_sla_h: 240, escalate_to: U.coo.id, enabled: false, pending_config: true, rule_version: 0, effective_from: null, freshness_required: '24h', source: 'Kế toán (MISA)' }),
     base({ code: 'R15-BATCH', name: 'Lô không đạt QAQC', trigger: 'event', metric_code: 'batch.failed', operator: '=', threshold: 1, unit: 'lô', window: '-', severity: 'critical', scope: 'QAQC/NM', recipients: [U.qa.id, U.factory.id, U.coo.id], ack_sla_h: 1, resolve_sla_h: 24, escalate_to: U.ceo.id, enabled: true, rule_version: 1, effective_from: day(-60), freshness_required: '-', source: 'QMS', note: 'Chỉ cảnh báo — việc chặn lô thực hiện trong hệ thống nguồn' }),
   ])
   add('alerts', [
-    base({ code: 'AL-7781', rule_id: rules[1].id, title: 'Dự báo tiền tuần 3 = 4,6 tỷ < ngưỡng 5 tỷ', severity: 'critical', status: 'open', owner_id: U.fin.id, department_id: D.KT.id, dedupe_key: `R11-CASH:company:${P}`, value: 4.6 * B, threshold: 5 * B, opened_at: d(-0.5), ack_due_at: d(-0.4), resolve_due_at: d(0.5), escalations: [], evidence: null, data_quality: 'valid', category: 'finance' }),
-    base({ code: 'AL-7779', rule_id: rules[3].id, title: 'Đồng bộ WMS lỗi — dữ liệu tồn kho stale', severity: 'high', status: 'acknowledged', owner_id: U.dx.id, department_id: D.CDS.id, dedupe_key: 'R20-SYNC:wms', opened_at: d(-2.6), ack_at: d(-2.5), ack_due_at: d(-2.5), resolve_due_at: d(-1.6), escalations: [{ level: 1, to: U.coo.id, at: d(-1.5), reason: 'Quá hạn xử lý' }], data_quality: 'data_quality', category: 'it' }),
-    base({ code: 'AL-7772', rule_id: rules[5].id, title: 'Lô KAHLA L2612-HN-0458 không đạt chỉ tiêu độ nhớt', severity: 'critical', status: 'investigating', owner_id: U.qa.id, department_id: D.QAQC.id, dedupe_key: 'R15-BATCH:L2612-HN-0458', opened_at: d(-3), ack_at: d(-2.9), ack_due_at: d(-2.95), resolve_due_at: d(-2), escalations: [{ level: 1, to: U.ceo.id, at: d(-2), reason: 'Critical quá SLA xử lý' }], evidence: null, data_quality: 'valid', category: 'quality' }),
-    base({ code: 'AL-7765', rule_id: rules[2].id, title: 'KR "Tỷ lệ hàng trả lại" thấp hơn kế hoạch', severity: 'warning', status: 'resolved', owner_id: U.sales.id, department_id: D.KD.id, dedupe_key: `R06-KR:${krs[1].id}:Q4`, opened_at: d(-12), ack_at: d(-11), resolved_at: d(-3), evidence: 'Kế hoạch giảm trả hàng v1', escalations: [], data_quality: 'valid', category: 'operations' }),
+    base({ code: 'CB-001', rule_id: rules[1].id, title: 'Dự báo tiền tuần 3 = 3,6 tỷ < ngưỡng 4 tỷ', severity: 'critical', status: 'open', owner_id: U.fin.id, department_id: D.KT.id, dedupe_key: `R11-CASH:company:${P}`, value: 3.6 * B, threshold: 4 * B, opened_at: d(-0.5), ack_due_at: d(-0.4), resolve_due_at: d(0.5), escalations: [], evidence: null, data_quality: 'valid', category: 'finance' }),
+    base({ code: 'CB-005', rule_id: rules[3].id, title: 'Đồng bộ WMS lỗi — dữ liệu tồn kho stale', severity: 'high', status: 'acknowledged', owner_id: U.dx.id, department_id: D.CDS.id, dedupe_key: 'R20-SYNC:wms', opened_at: d(-2.6), ack_at: d(-2.5), ack_due_at: d(-2.5), resolve_due_at: d(-1.6), escalations: [{ level: 1, to: U.coo.id, at: d(-1.5), reason: 'Quá hạn xử lý' }], data_quality: 'data_quality', category: 'it' }),
+    base({ code: 'CB-002', rule_id: rules[5].id, title: 'Lô KAHLA L2612-HN-0458 không đạt chỉ tiêu độ nhớt', severity: 'critical', status: 'investigating', owner_id: U.qa.id, department_id: D.QAQC.id, dedupe_key: 'R15-BATCH:L2612-HN-0458', opened_at: d(-3), ack_at: d(-2.9), ack_due_at: d(-2.95), resolve_due_at: d(-2), escalations: [{ level: 1, to: U.ceo.id, at: d(-2), reason: 'Critical quá SLA xử lý' }], evidence: null, data_quality: 'valid', category: 'quality' }),
+    base({ code: 'CB-004', rule_id: rules[2].id, title: 'KR "Tỷ lệ hàng trả lại" thấp hơn kế hoạch', severity: 'warning', status: 'resolved', owner_id: U.sales.id, department_id: D.KD.id, dedupe_key: `R06-KR:${krs[1].id}:Q4`, opened_at: d(-12), ack_at: d(-11), resolved_at: d(-3), evidence: 'Kế hoạch giảm trả hàng v1', escalations: [], data_quality: 'valid', category: 'operations' }),
   ])
   add('alert_actions', [])
   add('mitigations', [base({ risk_id: risks[0].id, title: 'Ký hợp đồng khung NCC thứ 2', owner_id: U.purchase.id, due_at: d(10), evidence: null, status: 'in_progress' }), base({ risk_id: risks[1].id, title: 'Đàm phán giãn hạn thanh toán NCC', owner_id: U.fin.id, due_at: d(5), evidence: null, status: 'in_progress' })])
@@ -444,15 +445,15 @@ export function buildSeed(): Record<string, R[]> {
   add('rule_events', [])
 
   // ---------- incidents ----------
-  const inc = base({ code: 'SC-0412', title: 'Khiếu nại chất lượng lô KAHLA Bergamot L2612-HN-0458', occurred_at: d(-3.2), description: '3 khiếu nại sản phẩm đặc bất thường từ kênh TMĐT.', category: 'quality', severity: 'critical', affected_units: [D.QAQC.id, D.NM.id, D.KD.id], department_id: D.QAQC.id, reporter_id: U.staffqa.id, owner_id: U.qa.id, verifier_id: U.coo.id, response_team: [U.factory.id, U.staffqa.id], status: 'investigating', alert_id: null, containment: 'Tạm ngưng bán lô trên sàn (thực hiện tại OMS); cách ly hàng tồn kho tại WMS.', root_cause_verified: false, five_why: ['Sản phẩm đặc bất thường', 'Độ nhớt vượt chuẩn', 'Nhiệt độ phối trộn cao', 'Cảm biến nhiệt bồn 2 sai số', ''], facts: '3 khiếu nại, 1 mẫu lưu xác nhận độ nhớt 14.200 cP (chuẩn ≤ 12.000)', hypotheses: 'Cảm biến nhiệt bồn trộn 2 lệch', events: [{ at: d(-3.2), text: 'Ghi nhận khiếu nại', by: U.staffqa.id }, { at: d(-3), text: 'Khoanh vùng: ngưng bán lô', by: U.qa.id }], lot_release: 'blocked_in_source' })
-  add('incidents', [inc, base({ code: 'SC-0398', title: 'Giao trễ 120 đơn Shopee do lỗi đồng bộ', occurred_at: d(-20), category: 'operations', severity: 'high', department_id: D.KV.id, reporter_id: U.wh.id, owner_id: U.wh.id, verifier_id: U.coo.id, status: 'closed', containment: 'Xử lý thủ công', root_cause_verified: true, five_why: [], events: [], affected_units: [D.KV.id] })])
+  const inc = base({ code: 'SC-001', title: 'Khiếu nại chất lượng lô KAHLA Bergamot L2612-HN-0458', occurred_at: d(-3.2), description: '3 khiếu nại sản phẩm đặc bất thường từ kênh TMĐT.', category: 'quality', severity: 'critical', affected_units: [D.QAQC.id, D.NM.id, D.KD.id], department_id: D.QAQC.id, reporter_id: U.staffqa.id, owner_id: U.qa.id, verifier_id: U.coo.id, response_team: [U.factory.id, U.staffqa.id], status: 'investigating', alert_id: null, containment: 'Tạm ngưng bán lô trên sàn (thực hiện tại OMS); cách ly hàng tồn kho tại WMS.', root_cause_verified: false, five_why: ['Sản phẩm đặc bất thường', 'Độ nhớt vượt chuẩn', 'Nhiệt độ phối trộn cao', 'Cảm biến nhiệt bồn 2 sai số', ''], facts: '3 khiếu nại, 1 mẫu lưu xác nhận độ nhớt 14.200 cP (chuẩn ≤ 12.000)', hypotheses: 'Cảm biến nhiệt bồn trộn 2 lệch', events: [{ at: d(-3.2), text: 'Ghi nhận khiếu nại', by: U.staffqa.id }, { at: d(-3), text: 'Khoanh vùng: ngưng bán lô', by: U.qa.id }], lot_release: 'blocked_in_source' })
+  add('incidents', [inc, base({ code: 'SC-002', title: 'Giao trễ 120 đơn Shopee do lỗi đồng bộ', occurred_at: d(-20), category: 'operations', severity: 'high', department_id: D.KV.id, reporter_id: U.wh.id, owner_id: U.wh.id, verifier_id: U.coo.id, status: 'closed', containment: 'Xử lý thủ công', root_cause_verified: true, five_why: [], events: [], affected_units: [D.KV.id] })])
   add('capa_actions', [
     base({ incident_id: inc.id, kind: 'corrective', title: 'Hiệu chuẩn cảm biến nhiệt bồn trộn 2', owner_id: U.factory.id, due_at: d(2), acceptance: 'Biên bản hiệu chuẩn', evidence: null, status: 'in_progress' }),
     base({ incident_id: inc.id, kind: 'preventive', title: 'Bổ sung bước kiểm độ nhớt giữa ca vào SOP', owner_id: U.qa.id, due_at: d(7), acceptance: 'SOP QC-07 v3 ban hành', evidence: null, status: 'planned' }),
   ])
   add('improvements', [
-    base({ code: 'CT-21', title: 'Tự động nhắc check-in OKR qua Zalo OA', problem: 'Tỷ lệ check-in thấp', benefit: 'Tăng check-in lên 90%', effort: 'S', owner_id: U.dx.id, created_by: U.staff.id, status: 'proposed', baseline_value: 62, actual_value: null, unit: '% check-in', cost: 5_000_000 }),
-    base({ code: 'CT-18', title: 'Chuẩn hoá thùng carton 3 cỡ', problem: 'Chi phí đóng gói cao', benefit: 'Giảm 8% chi phí đóng gói', effort: 'M', owner_id: U.wh.id, created_by: U.wh.id, status: 'implemented', baseline_value: 4200, actual_value: null, unit: 'đ/đơn', cost: 30_000_000 }),
+    base({ code: 'CT-01', title: 'Tự động nhắc check-in OKR qua Zalo OA', problem: 'Tỷ lệ check-in thấp', benefit: 'Tăng check-in lên 90%', effort: 'S', owner_id: U.dx.id, created_by: U.staff.id, status: 'proposed', baseline_value: 62, actual_value: null, unit: '% check-in', cost: 5_000_000 }),
+    base({ code: 'CT-05', title: 'Chuẩn hoá thùng carton 3 cỡ', problem: 'Chi phí đóng gói cao', benefit: 'Giảm 8% chi phí đóng gói', effort: 'M', owner_id: U.wh.id, created_by: U.wh.id, status: 'implemented', baseline_value: 4200, actual_value: null, unit: 'đ/đơn', cost: 30_000_000 }),
   ])
 
   // ---------- performance ----------
@@ -471,8 +472,8 @@ export function buildSeed(): Record<string, R[]> {
   // ---------- knowledge ----------
   const docs = add('documents', [
     base({ code: 'DNA-01', family_id: 'fam-dna', title: 'DNA doanh nghiệp MARIA', doc_type: 'dna', department_id: D.BGD.id, owner_id: U.ceo.id, status: 'effective', doc_version: 2, classification: 'internal', effective_from: day(-200), tags: ['sứ mệnh', 'tầm nhìn', 'giá trị'], body: 'Sứ mệnh: Cung cấp sản phẩm chăm sóc sức khỏe chất lượng cao, an toàn cho người tiêu dùng.\nTầm nhìn: Top 5 ngành tóc sau 3 năm, Top 1 sau 10 năm.\nGiá trị cốt lõi: Chất lượng & Chuyên nghiệp; Trung thực & Chính trực; Tôn trọng & Phát triển con người; Phát triển không ngừng.\nVăn hoá: hiệu suất, học tập, nền tảng. OKRs dùng cho mục tiêu, không tự gắn lương.' }),
-    base({ code: 'SOP-MH-01', family_id: 'fam-sop-mh', title: 'SOP Mua hàng nguyên vật liệu', doc_type: 'sop', department_id: D.MH.id, owner_id: U.purchase.id, status: 'superseded', doc_version: 1, classification: 'internal', effective_from: day(-400), superseded_at: d(-20), tags: ['mua hàng', 'nhà cung cấp'], body: 'Bản 1 (hết hiệu lực): Đề nghị mua hàng trên 20 triệu cần 2 báo giá. Trưởng phòng Mua hàng duyệt.' }),
-    base({ code: 'SOP-MH-01', family_id: 'fam-sop-mh', title: 'SOP Mua hàng nguyên vật liệu', doc_type: 'sop', department_id: D.MH.id, owner_id: U.purchase.id, status: 'effective', doc_version: 2, classification: 'internal', effective_from: day(-20), tags: ['mua hàng', 'nhà cung cấp', 'báo giá'], body: 'Mục đích: Đảm bảo nguyên vật liệu đúng chất lượng, đúng hạn, đúng chi phí.\nPhạm vi: Toàn bộ nguyên vật liệu sản xuất.\nRACI: R – Mua hàng; A – COO; C – QAQC, Nhà máy; I – Kế toán.\nBước 1: Tiếp nhận nhu cầu từ kế hoạch sản xuất.\nBước 2: Yêu cầu tối thiểu 3 báo giá cho đơn trên 50 triệu.\nBước 3: Trình phê duyệt theo hạn mức trên MCC.\nBước 4: QAQC kiểm nghiệm mẫu trước nhập kho.\nBiểu mẫu: BM-MH-01 Phiếu đề nghị mua hàng.' }),
+    base({ code: 'SOP-MH-001', family_id: 'fam-sop-mh', title: 'SOP Mua hàng nguyên vật liệu', doc_type: 'sop', department_id: D.MH.id, owner_id: U.purchase.id, status: 'superseded', doc_version: 1, classification: 'internal', effective_from: day(-400), superseded_at: d(-20), tags: ['mua hàng', 'nhà cung cấp'], body: 'Bản 1 (hết hiệu lực): Đề nghị mua hàng trên 20 triệu cần 2 báo giá. Trưởng phòng Mua hàng duyệt.' }),
+    base({ code: 'SOP-MH-001', family_id: 'fam-sop-mh', title: 'SOP Mua hàng nguyên vật liệu', doc_type: 'sop', department_id: D.MH.id, owner_id: U.purchase.id, status: 'effective', doc_version: 2, classification: 'internal', effective_from: day(-20), tags: ['mua hàng', 'nhà cung cấp', 'báo giá'], body: 'Mục đích: Đảm bảo nguyên vật liệu đúng chất lượng, đúng hạn, đúng chi phí.\nPhạm vi: Toàn bộ nguyên vật liệu sản xuất.\nRACI: R – Mua hàng; A – COO; C – QAQC, Nhà máy; I – Kế toán.\nBước 1: Tiếp nhận nhu cầu từ kế hoạch sản xuất.\nBước 2: Yêu cầu tối thiểu 3 báo giá cho đơn trên 50 triệu.\nBước 3: Trình phê duyệt theo hạn mức trên MCC.\nBước 4: QAQC kiểm nghiệm mẫu trước nhập kho.\nBiểu mẫu: BM-MH-01 Phiếu đề nghị mua hàng.' }),
     base({ code: 'SOP-QC-07', family_id: 'fam-sop-qc7', title: 'SOP Kiểm soát chất lượng bán thành phẩm', doc_type: 'sop', department_id: D.QAQC.id, owner_id: U.qa.id, status: 'effective', doc_version: 2, classification: 'internal', effective_from: day(-90), expires_at: day(10), tags: ['QC', 'độ nhớt'], body: 'Kiểm tra độ nhớt, pH, cảm quan đầu ca và cuối ca. Lô không đạt phải cách ly trong WMS và báo QAQC. Việc giải phóng lô thực hiện trong hệ thống QMS, không trên MCC.' }),
     base({ code: 'WI-KV-03', family_id: 'fam-wi-kv3', title: 'Hướng dẫn quét mã lô khi nhập kho', doc_type: 'wi', department_id: D.KV.id, owner_id: U.wh.id, status: 'effective', doc_version: 1, classification: 'internal', effective_from: day(-15), tags: ['kho', 'mã lô'], body: 'Thiết bị: máy quét cầm tay. Bước 1: quét mã pallet. Bước 2: quét mã lô. Bước 3: xác nhận vị trí. Liên SOP nhập kho hiện hành.' }),
     base({ code: 'BM-MH-01', family_id: 'fam-bm-mh1', title: 'Biểu mẫu Phiếu đề nghị mua hàng', doc_type: 'form', department_id: D.MH.id, owner_id: U.purchase.id, status: 'effective', doc_version: 3, classification: 'internal', effective_from: day(-20), tags: ['biểu mẫu'], body: 'Trường bắt buộc: Mặt hàng, số lượng, đơn giá dự kiến, nhà cung cấp đề xuất, lý do, mã cost center.' }),
@@ -530,7 +531,7 @@ export function buildSeed(): Record<string, R[]> {
     base({ key: 'timezone', label: 'Múi giờ', value: 'Asia/Ho_Chi_Minh', status: 'published', config_version: 1 }),
     base({ key: 'business_calendar', label: 'Lịch làm việc', value: 'T2–T6 8:00–17:00, T7 8:00–12:00; nghỉ lễ theo luật', status: 'published', config_version: 2 }),
     base({ key: 'task_due_soon_hours', label: 'Nhắc trước hạn (giờ)', value: '24', status: 'published', config_version: 1 }),
-    base({ key: 'cash_buffer', label: 'Ngưỡng đệm tiền (VND)', value: '5000000000', status: 'draft', config_version: 1, note: 'Giả lập — chờ Tài chính chốt' }),
+    base({ key: 'cash_buffer', label: 'Ngưỡng đệm tiền (VND)', value: '4000000000', status: 'draft', config_version: 1, note: 'Giả lập — chờ Tài chính chốt' }),
     base({ key: 'approval_limits', label: 'Hạn mức phê duyệt', value: '—', status: 'pending', config_version: 0, note: 'Không tự đặt số tiền — chờ BGĐ duyệt ma trận' }),
     base({ key: 'health_min_coverage', label: 'Ngưỡng coverage health score (%)', value: '70', status: 'draft', config_version: 1 }),
   ])

@@ -1,65 +1,56 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { AlertTriangle, BarChart3, Building2, Clock, Folder, MessageSquare, Settings, Users, Wallet } from 'lucide-react'
 import { ApiError, audit, find, insert, nowIso, persist, T, useDB, type Rec } from '../lib/db'
-import { check, deptName, headOf, me, rolesOf, scoped, userName } from '../lib/rbac'
-import { availableActions, STATUS_LABEL } from '../lib/machines'
+import { check, deptName, headOf, me, rolesOf, userName } from '../lib/rbac'
 import { date, dt, isOverdue, money, objectiveProgress, pct } from '../lib/format'
 import { emit } from '../lib/events'
 import { taskStats } from '../lib/metrics'
-import { ActionBar, Badge, Card, DeptSelect, Empty, Field, Forbidden, History, InfoBanner, KV, Modal, PageHeader, Progress, run, StatusBadge, Table, Tabs, toast, UserSelect } from '../components/ui'
+import { BarRow, Card, Col, DeptSelect, Field, Forbidden, Grid, InfoBanner, Kpi, KpiRow, ListRow, Modal, PageHeader, Pill, run, StatusBadge, Table, toast, UserSelect, Kv } from '../components/ui'
+import { BarCell } from './Dashboard'
+import { wbsProgress } from './Projects'
 
 // ---------------- UI-06-01 ----------------
 export function DepartmentList() {
   useDB()
   const nav = useNavigate()
   const depts = T('departments').filter((d) => !d.archived_at)
-  const bgd = depts.find((d) => d.code === 'BGD')
-  const coo = T('users').find((u) => u.code === 'coo')
-  const underCoo = depts.filter((d) => d.report_to_user_id === coo?.id)
-  const underCeo = depts.filter((d) => d.code !== 'BGD' && d.report_to_user_id !== coo?.id)
   const [edit, setEdit] = useState<Rec | null>(null)
   const canAdmin = rolesOf(me()).has('IT_ADMIN') || rolesOf(me()).has('CEO')
-  if (!bgd) return <Empty text="Tổ chức chưa có cơ cấu đơn vị." />
-  const node = (d: Rec) => {
-    const ok = check('department', 'read', d).ok
-    return (
-      <button key={d.id} onClick={() => ok ? nav(`/departments/${d.id}`) : toast('err', 'Lab độc lập báo cáo TGĐ — bạn không có quyền xem không gian Lab.', '403 FORBIDDEN')} className={`w-full rounded-xl border bg-white p-3 text-left text-sm hover:border-brand-400 ${ok ? 'border-ink-200' : 'border-dashed border-ink-300 opacity-70'}`}>
-        <div className="flex items-center justify-between"><b>{d.name}</b><span className="font-mono text-[10px] text-ink-400">{d.code}</span></div>
-        <div className="text-xs text-ink-500">{userName(d.manager_user_id)} · {d.headcount ?? '—'} người</div>
-      </button>
-    )
-  }
+  if (!depts.length) return <Forbidden reason="Tổ chức chưa có cơ cấu đơn vị." />
+  const by = (c: string) => depts.find((d) => d.code === c)
+  const groups: [any, string, string, string[]][] = [[BarChart3, 'Kinh doanh', '& Marketing', ['KD', 'MKT']], [Users, 'Nhân sự', '& Tài chính', ['NS', 'KT']], [Building2, 'Nhà máy', '& QAQC', ['NM', 'QAQC']], [Folder, 'Mua hàng', '& Kho vận', ['MH', 'KV']], [Settings, 'Chuyển đổi số', 'Công nghệ', ['CDS']]]
+  const open = (d?: Rec) => { if (!d) return; if (check('department', 'read', d).ok) nav(`/departments/${d.id}`); else toast('err', 'Lab độc lập báo cáo TGĐ — bạn không có quyền xem không gian Lab.', '403 FORBIDDEN') }
   return (
     <div>
-      <PageHeader ui="UI-06-01" title="Danh mục và sơ đồ tổ chức" subtitle="11 đơn vị MARIA; Lab độc lập báo cáo TGĐ; COO điều phối theo phân quyền, không tự sửa cơ cấu." />
-      <Card title="Sơ đồ tổ chức (CC06.01)">
-        <div className="mx-auto max-w-md">{node(bgd)}</div>
-        <div className="mx-auto h-5 w-px bg-ink-300" />
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
-          <div className="lg:col-span-3 rounded-xl border border-ink-100 bg-ink-50/50 p-3">
-            <div className="mb-2 text-xs font-semibold text-ink-500">Báo cáo COO — {coo?.display_name}</div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">{underCoo.map(node)}</div>
-          </div>
-          <div className="rounded-xl border border-violet-200 bg-violet-50/50 p-3">
-            <div className="mb-2 text-xs font-semibold text-violet-700">Báo cáo trực tiếp TGĐ</div>
-            <div className="space-y-2">{underCeo.map(node)}</div>
+      <PageHeader ui="UI-06-01" title="Danh mục và sơ đồ tổ chức" subtitle={`Sơ đồ tổ chức và ${depts.length} đơn vị MARIA`} actions={<button className="btn-primary" onClick={() => open(by('KD') ?? depts[1])}>Xem chức năng</button>} />
+      <Card title="Sơ đồ tổ chức" className="mb-4">
+        <div className="mx-auto max-w-[900px]">
+          <div className="mx-auto w-[290px] rounded-lg bg-brand-800 px-4 py-3.5 text-center text-white"><div className="text-[17px] font-bold">Tổng Giám đốc</div><div className="mt-0.5 text-[11px] text-white/85">CEO · Chiến lược và phát triển kinh doanh</div></div>
+          <div className="mx-auto h-3 w-px bg-ink-300" />
+          <div className="mx-auto grid max-w-[650px] grid-cols-3 gap-2">
+            {[['Ban Giám đốc', 'CEO, COO, GĐ khác, PTGĐ', by('BGD')], ['COO', 'Điều phối vận hành', undefined], ['Lab', 'Báo cáo trực tiếp TGĐ', by('LAB')]].map(([t, s, d]: any) => <button key={t} onClick={() => (d ? open(d) : nav('/dashboard/coo'))} className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-4 text-center hover:border-brand-400"><div className="text-[13px] font-semibold">{t}</div><div className="mt-1 text-[10px] text-ink-500">{s}</div></button>)}
           </div>
         </div>
+        <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:items-center">
+          {groups.map(([Icon, t, s, codes], i) => (
+            <div key={t} className="flex flex-1 items-center gap-2">
+              <button onClick={() => open(by(codes[0]))} className="flex-1 rounded-lg border border-brand-200 bg-brand-50 px-3 py-4 text-center hover:border-brand-400"><Icon size={17} className="mx-auto text-brand-800" /><div className="mt-1.5 text-[13px] font-semibold">{t}</div><div className="mt-0.5 text-[10.5px] text-ink-500">{s}</div></button>
+              {i < groups.length - 1 && <span className="hidden text-ink-400 sm:block">→</span>}
+            </div>
+          ))}
+        </div>
       </Card>
-      <Card className="mt-4" title="Danh mục đơn vị" pad={false}>
-        <Table rows={depts} cols={[{ key: 'code', label: 'Mã' }, { key: 'name', label: 'Đơn vị' }, { key: 'mgr', label: 'Trưởng đơn vị', render: (d) => userName(d.manager_user_id) }, { key: 'rep', label: 'Báo cáo', render: (d) => userName(d.report_to_user_id) }, { key: 'from', label: 'Hiệu lực', render: (d) => date(d.effective_from) }, { key: 'hc', label: 'Nhân sự', render: (d) => d.headcount ?? '—' }, { key: 'act', label: '', render: (d) => canAdmin && <div className="flex gap-1"><button className="btn-ghost px-2 py-0.5 text-xs" onClick={() => setEdit({ ...d })}>Đổi trưởng</button><button className="btn-ghost px-2 py-0.5 text-xs" onClick={() => run(() => {
-          const hasRecords = ['tasks', 'objectives', 'projects', 'plans'].some((t) => T(t).some((r) => r.department_id === d.id))
-          if (hasRecords) throw new ApiError(422, 'HAS_RECORDS', 'Không xoá đơn vị đang có hồ sơ — chỉ có thể archive khi đã chuyển hết hồ sơ.')
-          d.archived_at = nowIso(); persist()
-        }, 'Đã lưu trữ.')}>Xoá</button></div> }]} />
+      <Card title="Danh mục đơn vị" pad={false}>
+        <Table rows={depts} pageSize={12} onRow={(d) => open(d)} cols={[{ key: 'name', label: 'Phòng ban' }, { key: 'm', label: 'Người phụ trách', render: (d) => userName(d.manager_user_id) }, { key: 'r', label: 'Báo cáo', render: (d) => (d.report_to_user_id ? `${userName(d.report_to_user_id)}` : 'Theo phân quyền') }, { key: 'hc', label: 'Nhân sự', render: (d) => d.headcount ?? '—' }, { key: 'a', label: '', render: (d) => canAdmin && <button className="btn-ghost h-7 px-2 text-[11px]" onClick={(e) => { e.stopPropagation(); setEdit({ ...d }) }}>Đổi trưởng</button> }]} />
       </Card>
-      <Modal open={!!edit} onClose={() => setEdit(null)} title="Đổi trưởng đơn vị (lưu lịch sử)" footer={<><button className="btn-ghost" onClick={() => setEdit(null)}>Huỷ</button><button className="btn-primary" onClick={() => run(() => {
+      <Modal open={!!edit} onClose={() => setEdit(null)} title="Đổi trưởng đơn vị" sub="Lưu lịch sử; RBAC trưởng phòng cấp riêng ở Quản trị." footer={<><button className="btn-ghost" onClick={() => setEdit(null)}>Hủy</button><button className="btn-primary" onClick={() => run(() => {
         const d = find('departments', edit!.id)!
         if (!edit!.reason) throw new ApiError(422, 'REASON_REQUIRED', 'Cần lý do/quyết định bổ nhiệm.')
         audit('department.manager_change', 'departments', d.id, { manager_user_id: d.manager_user_id }, { manager_user_id: edit!.manager_user_id }, edit!.reason)
         d.manager_user_id = edit!.manager_user_id; d.term_until = edit!.term_until; d.version++; persist(); setEdit(null)
-      }, 'Đã cập nhật (RBAC trưởng phòng cần cấp riêng ở Quản trị › Phân quyền).')}>Lưu</button></>}>
-        {edit && <div className="space-y-3"><Field label="Trưởng đơn vị mới"><UserSelect value={edit.manager_user_id} onChange={(v) => setEdit({ ...edit, manager_user_id: v })} /></Field><Field label="Nhiệm kỳ đến"><input className="input" type="date" value={edit.term_until ?? ''} onChange={(e) => setEdit({ ...edit, term_until: e.target.value })} /></Field><Field label="Căn cứ / lý do"><input className="input" value={edit.reason ?? ''} onChange={(e) => setEdit({ ...edit, reason: e.target.value })} /></Field></div>}
+      }, 'Đã cập nhật trưởng đơn vị')}>Lưu</button></>}>
+        {edit && <div className="space-y-3"><Field label="Trưởng đơn vị mới"><UserSelect value={edit.manager_user_id} onChange={(v) => setEdit({ ...edit, manager_user_id: v })} /></Field><Field label="Nhiệm kỳ đến"><input className="input" type="date" value={edit.term_until ?? ''} onChange={(e) => setEdit({ ...edit, term_until: e.target.value })} /></Field><Field label="Căn cứ / lý do *"><input className="input" value={edit.reason ?? ''} onChange={(e) => setEdit({ ...edit, reason: e.target.value })} /></Field></div>}
       </Modal>
     </div>
   )
@@ -69,100 +60,44 @@ export function DepartmentList() {
 export function DepartmentWorkspace() {
   useDB()
   const { id } = useParams()
+  const nav = useNavigate()
   const d = find('departments', id)
-  const [tab, setTab] = useState('overview')
   const [req, setReq] = useState<any>(null)
-  if (!d) return <Empty />
+  if (!d) return <Forbidden reason="Không tìm thấy đơn vị." />
   const c = check('department', 'read', d)
   if (!c.ok) return <Forbidden reason={c.reason} />
   const isMgr = headOf(me()).includes(d.id) || rolesOf(me()).has('COO') || rolesOf(me()).has('CEO')
   const tasks = T('tasks').filter((t) => t.department_id === d.id)
   const ts = taskStats(tasks)
   const objs = T('objectives').filter((o) => o.department_id === d.id)
+  const op = objs.length ? objs.map((o) => objectiveProgress(o.id).value ?? 0).reduce((a, b) => a + b, 0) / objs.length : null
   const projs = T('projects').filter((p) => p.department_id === d.id || (p.members ?? []).some((m: any) => find('users', m.user_id)?.department_id === d.id))
   const budget = T('budget_snapshots').find((b) => b.cost_center_department_id === d.id)
   const canFin = budget && check('finance', 'read', budget).ok
-  const reqsIn = T('coordination_requests').filter((r) => r.receiver_department_id === d.id)
-  const reqsOut = T('coordination_requests').filter((r) => r.requester_department_id === d.id)
-  const backlog = [
-    ...tasks.filter((t) => t.blocked || isOverdue(t)).map((t) => ({ id: t.id, kind: 'Việc', title: t.title, sev: t.priority, age: Math.round((Date.now() - Date.parse(t.due_at)) / 864e5), link: `/tasks/${t.id}` })),
-    ...T('incidents').filter((i) => (i.affected_units ?? []).includes(d.id) && i.status !== 'closed').map((i) => ({ id: i.id, kind: 'Sự cố', title: i.title, sev: i.severity, age: Math.round((Date.now() - Date.parse(i.occurred_at)) / 864e5), link: `/incidents/${i.id}` })),
-    ...T('decisions').filter((x) => x.status === 'issued' && (x.scope ?? '').includes(d.name.split(' ')[0])).map((x) => ({ id: x.id, kind: 'Quyết định', title: x.title, sev: '—', age: Math.round((Date.now() - Date.parse(x.issued_at)) / 864e5), link: '/meetings/decisions' })),
-  ]
-  const workload = Array.from(new Set(tasks.map((t) => t.owner_id))).map((uid) => {
-    const mine = tasks.filter((t) => t.owner_id === uid)
-    return { id: uid, name: userName(uid), open: mine.filter((t) => !['completed', 'cancelled'].includes(t.status)).length, overdue: mine.filter(isOverdue).length, done: mine.filter((t) => t.status === 'completed').length }
-  })
-  const health = [
-    ['Việc đúng hạn', ts.rate],
-    ['Tiến độ OKR', objs.length ? objs.map((o) => objectiveProgress(o.id).value ?? 0).reduce((a, b) => a + b, 0) / objs.length : null],
-    ['SLA yêu cầu đến', reqsIn.filter((r) => r.status === 'completed').length ? (reqsIn.filter((r) => r.status === 'completed' && Date.parse(r.completed_at) <= Date.parse(r.due_at)).length / reqsIn.filter((r) => r.status === 'completed').length) * 100 : null],
-  ] as [string, number | null][]
+  const reqs = T('coordination_requests').filter((r) => r.receiver_department_id === d.id || r.requester_department_id === d.id)
+  const plans = [...objs.map((o) => ({ id: o.id, title: o.title, owner: deptName(o.department_id), due: find('okr_cycles', o.cycle_id)?.end_date, p: objectiveProgress(o.id).value, to: `/okrs/objectives/${o.id}` })), ...projs.map((p) => ({ id: p.id, title: p.name, owner: deptName(p.department_id), due: p.end_date, p: wbsProgress(p.id), to: `/projects/${p.id}` }))]
+  const backlog = [...tasks.filter((t) => t.blocked || isOverdue(t)).map((t) => ({ id: t.id, title: `${t.code} · ${t.title}`, sub: `Chậm deadline ${date(t.due_at).slice(0, 5)}`, icon: Clock, tone: 'red' as const, pill: <Pill tone="red">Quá hạn</Pill>, to: `/tasks/${t.id}` })), ...T('incidents').filter((i) => (i.affected_units ?? []).includes(d.id) && i.status !== 'closed').map((i) => ({ id: i.id, title: `${i.code} · ${i.title}`, sub: deptName(i.department_id), icon: AlertTriangle, tone: 'amber' as const, pill: <Pill tone="red">Nguy cơ trễ</Pill>, to: `/incidents/${i.id}` }))]
+  const users = T('users').filter((u) => u.department_id === d.id && u.status === 'active')
   return (
     <div>
-      <PageHeader ui="UI-06-02" title={`Không gian điều hành — ${d.name}`} subtitle={`Trưởng đơn vị ${userName(d.manager_user_id)} · báo cáo ${userName(d.report_to_user_id)}${d.term_until ? ` · nhiệm kỳ đến ${date(d.term_until)}` : ''}`} actions={<><Link className="btn-ghost" to={`/dashboard/departments/${d.id}`}>Dashboard</Link><Link className="btn-ghost" to={`/departments/${d.id}/review`}>Đánh giá phối hợp</Link>{isMgr && <button className="btn-primary" onClick={() => setReq({ requester_department_id: d.id, priority: 'P2', service_type: 'data_request' })}>Tạo yêu cầu hỗ trợ</button>}</>} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ key: 'overview', label: 'Tổng quan & sức khoẻ' }, { key: 'charter', label: 'Chức năng nhiệm vụ & RACI' }, { key: 'work', label: 'Công việc & khối lượng' }, { key: 'res', label: 'Dự án, ngân sách, nguồn lực' }, { key: 'req', label: `Yêu cầu hỗ trợ (${reqsIn.length + reqsOut.length})` }, { key: 'backlog', label: `Tồn đọng (${backlog.length})` }]} />
-      {tab === 'overview' && (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-          <Card title="Sức khoẻ phòng ban (CC06.10)">
-            {health.map(([k, v]) => <div key={k} className="flex items-center justify-between py-1.5 text-sm"><span>{k}</span><Progress value={v} /></div>)}
-            <div className="mt-2 text-xs text-ink-500">Freshness dữ liệu: MCC realtime; KPI nguồn theo Quản trị › Tích hợp.</div>
-            <Field label="Nhận xét của trưởng đơn vị"><textarea className="input mt-1" disabled={!isMgr} value={d.manager_comment ?? ''} onChange={(e) => { d.manager_comment = e.target.value; persist() }} /></Field>
-          </Card>
-          <Card title="OKRs & chỉ số (CC06.04)" className="xl:col-span-2">
-            {objs.length ? objs.map((o) => <Link key={o.id} to={`/okrs/objectives/${o.id}`} className="flex items-center justify-between border-b border-ink-100 py-2 text-sm last:border-0"><span>{o.code} · {o.title}</span><Progress value={objectiveProgress(o.id).value} /></Link>) : <Empty text="Chưa có OKR đơn vị." />}
-          </Card>
-          <Card title="Kế hoạch hoạt động (CC06.03)" className="xl:col-span-3">
-            {T('plans').filter((p) => p.department_id === d.id).map((p) => <Link key={p.id} to={`/planning/${p.id}`} className="flex items-center justify-between border-b border-ink-100 py-2 text-sm last:border-0"><span>{p.title} · v{p.version_no}</span><StatusBadge s={p.status} /></Link>)}
-            {!T('plans').some((p) => p.department_id === d.id) && <Empty text="Chưa có kế hoạch — tạo tại Kế hoạch liên phòng." />}
-          </Card>
-        </div>
-      )}
-      {tab === 'charter' && (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <Card title="Chức năng nhiệm vụ (CC06.02)" actions={isMgr && <button className="btn-ghost px-2 py-1 text-xs" onClick={() => run(() => { const v = prompt('Charter mới (tạo phiên bản, cần BGĐ duyệt):', d.charter); if (!v) return; (d.charter_versions ??= []).push({ text: d.charter, until: nowIso() }); d.charter_draft = v; d.version++; persist() }, 'Đã tạo bản nháp charter chờ duyệt.')}>Đề xuất sửa</button>}>
-            <p className="whitespace-pre-line text-sm">{d.charter}</p>
-            {d.charter_draft && <InfoBanner tone="warn">Bản nháp chờ duyệt: {d.charter_draft}</InfoBanner>}
-            <p className="mt-2 text-xs text-ink-400">SOP liên quan: {T('documents').filter((x) => x.department_id === d.id && x.status === 'effective').map((x) => <Link key={x.id} className="link mr-2" to={`/knowledge/${x.id}`}>{x.code}</Link>)}</p>
-          </Card>
-          <Card title="RACI liên quan" pad={false}>
-            <Table rows={T('raci_assignments').filter((r) => [...r.R, ...r.C, ...r.I].includes(d.id) || r.A === d.id)} cols={[{ key: 'process', label: 'Quy trình' }, { key: 'role', label: 'Vai trò đơn vị', render: (r) => [r.R.includes(d.id) && 'R', r.A === d.id && 'A', r.C.includes(d.id) && 'C', r.I.includes(d.id) && 'I'].filter(Boolean).join(', ') }, { key: 'A', label: 'Người phê duyệt (A)', render: (r) => userName(r.A_user_id) }]} />
-          </Card>
-        </div>
-      )}
-      {tab === 'work' && (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <Card title="Khối lượng theo người (CC06.05)" pad={false}>
-            <Table rows={workload} cols={[{ key: 'name', label: 'Người' }, { key: 'open', label: 'Đang mở' }, { key: 'overdue', label: 'Quá hạn' }, { key: 'done', label: 'Đã xong' }]} />
-            <p className="px-3 py-2 text-[11px] text-ink-400">Chỉ đếm theo owner/trạng thái — không suy luận năng suất từ số lượng việc.</p>
-          </Card>
-          <Card title="Công việc đơn vị" pad={false}>
-            <Table rows={tasks} cols={[{ key: 'code', label: 'Mã', render: (t) => <Link className="link" to={`/tasks/${t.id}`}>{t.code}</Link> }, { key: 'title', label: 'Việc' }, { key: 'status', label: 'TT', render: (t) => <StatusBadge s={t.status} /> }]} />
-          </Card>
-        </div>
-      )}
-      {tab === 'res' && (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <Card title="Dự án tham gia (CC06.06)" pad={false}>
-            <Table rows={projs} cols={[{ key: 'code', label: 'Mã', render: (p) => <Link className="link" to={`/projects/${p.id}`}>{p.code}</Link> }, { key: 'name', label: 'Dự án' }, { key: 'role', label: 'Vai trò', render: (p) => (p.department_id === d.id ? 'Chủ trì' : 'Tham gia') }, { key: 'b', label: 'Ngân sách', render: (p) => (p.department_id === d.id ? money(p.budget_baseline) : <span className="text-xs text-ink-400">Tính ở đơn vị chủ trì</span>) }]} />
-            <p className="px-3 py-2 text-[11px] text-ink-400">Không cộng trùng ngân sách dự án chung — chỉ cộng ở đơn vị chủ trì.</p>
-          </Card>
-          <Card title="Ngân sách cost center">
-            {canFin ? <KV items={[['Được duyệt', money(budget!.approved)], ['Thực chi', money(budget!.actual)], ['Cam kết', money(budget!.committed)], ['Còn khả dụng', money(budget!.approved - budget!.actual - budget!.committed)], ['As-of', dt(budget!.as_of)]]} /> : <p className="text-sm text-ink-400">Không có quyền xem dữ liệu tài chính của cost center này.</p>}
-          </Card>
-        </div>
-      )}
-      {tab === 'req' && (
-        <Card title="Yêu cầu hỗ trợ liên phòng (CC06.07)" pad={false}>
-          <Table rows={[...reqsIn, ...reqsOut]} cols={[{ key: 'code', label: 'Mã' }, { key: 'title', label: 'Yêu cầu' }, { key: 'dir', label: 'Chiều', render: (r) => (r.receiver_department_id === d.id ? `Đến từ ${deptName(r.requester_department_id)}` : `Gửi ${deptName(r.receiver_department_id)}`) }, { key: 'due', label: 'Hạn SLA', render: (r) => <span className={Date.parse(r.due_at) < Date.now() && r.status !== 'completed' ? 'text-red-600' : ''}>{dt(r.due_at)}</span> }, { key: 'status', label: 'TT', render: (r) => <StatusBadge s={r.status} /> }]} />
-          <div className="px-3 py-2"><Link className="link text-xs" to="/planning/requests">Xử lý tại Yêu cầu liên phòng & SLA →</Link></div>
-        </Card>
-      )}
-      {tab === 'backlog' && (
-        <Card title="Vấn đề tồn đọng (CC06.09)" pad={false}>
-          <Table rows={backlog} cols={[{ key: 'kind', label: 'Loại' }, { key: 'title', label: 'Nội dung', render: (r) => <Link className="link" to={r.link}>{r.title}</Link> }, { key: 'sev', label: 'Mức' }, { key: 'age', label: 'Tuổi (ngày)', sort: (r) => r.age }]} />
-        </Card>
-      )}
+      <PageHeader ui="UI-06-02" title="Không gian điều hành phòng ban" subtitle={`Phòng ${d.name} · Không gian điều hành trưởng phòng`} actions={<><Link className="btn-ghost" to={`/departments/${d.id}/review`}>Đánh giá phối hợp</Link>{isMgr && <button className="btn-ghost" onClick={() => setReq({ requester_department_id: d.id, priority: 'P2', service_type: 'data_request' })}>Tạo yêu cầu</button>}<button className="btn-primary" onClick={() => nav('/planning')}>Cập nhật kế hoạch</button></>} />
+      <KpiRow>
+        <Kpi label="OKRs" value={op == null ? '—' : pct(op, 0)} sub={`Chu kỳ tháng ${new Date().getMonth() + 1}`} />
+        <Kpi label="Công việc" value={ts.open} sub={`${tasks.filter((t) => !isOverdue(t) && Date.parse(t.due_at) < Date.now() + 3 * 864e5 && !['completed', 'cancelled'].includes(t.status)).length} gần hạn`} />
+        <Kpi label="Dự án" value={projs.length} sub={`${projs.filter((p) => p.department_id !== d.id).length} cần phối hợp`} />
+        <Kpi label="Ngân sách" value={canFin ? (budget!.actual + budget!.committed > budget!.approved ? 'Vượt ngân sách' : budget!.actual + budget!.committed > budget!.approved * 0.85 ? 'Cần rà soát' : money(budget!.approved - budget!.actual - budget!.committed)) : 'Không có quyền'} tone={canFin && budget!.actual + budget!.committed > budget!.approved * 0.85 ? 'amber' : 'default'} sub="Theo nguồn Tài chính" />
+      </KpiRow>
+      <Grid>
+        <Col>
+          <Card title="Kế hoạch và mục tiêu" pad={false}><Table rows={plans} onRow={(r) => nav(r.to)} empty="Chưa có kế hoạch/mục tiêu." cols={[{ key: 'title', label: 'Kết quả cần đạt' }, { key: 'owner', label: 'Owner' }, { key: 'due', label: 'Hạn', render: (r) => date(r.due).slice(0, 5) }, { key: 'p', label: 'Tiến độ', render: (r) => <BarCell v={r.p} /> }]} /></Card>
+          <Card title="Yêu cầu liên phòng">{reqs.slice(0, 4).map((r) => <ListRow key={r.id} to="/planning/requests" icon={MessageSquare} tone={r.status === 'open' ? 'amber' : 'green'} title={`${r.code} · ${r.title}`} sub={`${deptName(r.receiver_department_id === d.id ? r.requester_department_id : r.receiver_department_id)} · ${date(r.due_at).slice(0, 5)}`} right={<StatusBadge s={r.status} />} />)}{!reqs.length && <p className="text-[12px] text-ink-500">Không có yêu cầu.</p>}</Card>
+        </Col>
+        <Col>
+          <Card title="Khả dụng nguồn lực">{users.slice(0, 5).map((u) => { const cap = T('capacity').find((c) => c.user_id === u.id); const open = tasks.filter((t) => t.owner_id === u.id && !['completed', 'cancelled'].includes(t.status)).length; const v = cap ? (cap.planned_h / cap.capacity_h) * 100 : Math.min(100, open * 25); return <BarRow key={u.id} label={u.display_name.split(' ').slice(-2).join(' ')} value={v} tone={v > 85 ? 'amber' : 'green'} /> })}{!users.length && <p className="text-[12px] text-ink-500">Chưa có dữ liệu nhân sự.</p>}<p className="mt-2 text-[10.5px] text-ink-500">Không suy luận năng suất từ số lượng việc (CC06.05).</p></Card>
+          <Card title="Vấn đề tồn đọng">{backlog.slice(0, 4).map((b) => <ListRow key={b.id} to={b.to} icon={b.icon} tone={b.tone} title={b.title} sub={b.sub} right={b.pill} />)}{!backlog.length && <p className="text-[12px] text-ink-500">Không có tồn đọng.</p>}</Card>
+          <Card title="Chức năng nhiệm vụ & RACI"><p className="text-[12px] text-ink-600">{d.charter}</p><div className="mt-2 text-[11px] text-ink-500">RACI: {T('raci_assignments').filter((r) => [...r.R, ...r.C, ...r.I].includes(d.id)).map((r) => r.process).join(' · ') || '—'}</div>{canFin && <div className="mt-2 text-[11px] text-ink-500">Ngân sách: {money(budget!.approved)} · thực chi {money(budget!.actual)} · as-of {dt(budget!.as_of)}</div>}</Card>
+        </Col>
+      </Grid>
       <NewRequestModal req={req} setReq={setReq} />
     </div>
   )
@@ -170,22 +105,21 @@ export function DepartmentWorkspace() {
 
 export function NewRequestModal({ req, setReq }: { req: any; setReq: (v: any) => void }) {
   return (
-    <Modal open={!!req} onClose={() => setReq(null)} title="Tạo yêu cầu phối hợp (CC07.04)" footer={<><button className="btn-ghost" onClick={() => setReq(null)}>Huỷ</button><button className="btn-primary" onClick={() => run(() => {
+    <Modal open={!!req} onClose={() => setReq(null)} title="Tạo yêu cầu phối hợp" sub="Deadline tự tính theo SLA của loại dịch vụ." footer={<><button className="btn-ghost" onClick={() => setReq(null)}>Hủy</button><button className="btn-primary" onClick={() => run(() => {
       if (!req.title || !req.receiver_department_id || !req.output) throw new ApiError(422, 'VALIDATION', 'Cần tiêu đề, đơn vị nhận và output mong đợi.')
       if (req.receiver_department_id === req.requester_department_id) throw new ApiError(422, 'VALIDATION', 'Đơn vị nhận phải khác đơn vị yêu cầu.')
       const sla = T('sla_policies').find((s) => s.service_type === req.service_type)
       const due = new Date(Date.now() + (sla?.hours ?? 24) * 3600e3 * (sla?.business_hours === '24/7' ? 1 : 1.5))
-      const r = insert('coordination_requests', { ...req, code: 'YC-' + (300 + T('coordination_requests').length + 1), status: 'open', due_at: due.toISOString(), sla_policy_id: sla?.id })
-      emit('coordination.requested', 'coordination', r.id, { title: `Yêu cầu phối hợp: ${r.title}`, link: '/planning/requests', recipients: [find('departments', r.receiver_department_id)?.manager_user_id] })
-      persist(); setReq(null)
-    }, 'Đã gửi yêu cầu — deadline tự tính theo SLA.')}>Gửi</button></>}>
+      const r = insert('coordination_requests', { ...req, code: 'LH-' + String(T('coordination_requests').length + 1).padStart(3, '0'), status: 'open', due_at: due.toISOString(), sla_policy_id: sla?.id })
+      emit('coordination.requested', 'coordination', r.id, { title: `Yêu cầu phối hợp: ${r.title}`, link: '/planning/requests', recipients: [find('departments', r.receiver_department_id)?.manager_user_id] }); persist(); setReq(null)
+    }, 'Đã gửi yêu cầu phối hợp')}>Gửi</button></>}>
       {req && <div className="grid grid-cols-2 gap-3">
-        <div className="col-span-2"><Field label="Tiêu đề"><input className="input" value={req.title ?? ''} onChange={(e) => setReq({ ...req, title: e.target.value })} /></Field></div>
+        <div className="col-span-2"><Field label="Tiêu đề *"><input className="input" value={req.title ?? ''} onChange={(e) => setReq({ ...req, title: e.target.value })} /></Field></div>
         <Field label="Đơn vị yêu cầu"><DeptSelect value={req.requester_department_id} onChange={(v) => setReq({ ...req, requester_department_id: v })} allowEmpty={false} /></Field>
-        <Field label="Đơn vị nhận"><DeptSelect value={req.receiver_department_id} onChange={(v) => setReq({ ...req, receiver_department_id: v })} /></Field>
+        <Field label="Đơn vị nhận *"><DeptSelect value={req.receiver_department_id} onChange={(v) => setReq({ ...req, receiver_department_id: v })} /></Field>
         <Field label="Loại dịch vụ (SLA)"><select className="input" value={req.service_type} onChange={(e) => setReq({ ...req, service_type: e.target.value })}>{T('sla_policies').map((s) => <option key={s.id} value={s.service_type}>{s.name} ({s.hours}h)</option>)}</select></Field>
-        <Field label="Ưu tiên"><select className="input" value={req.priority} onChange={(e) => setReq({ ...req, priority: e.target.value })}>{['P0', 'P1', 'P2', 'P3'].map((p) => <option key={p}>{p}</option>)}</select></Field>
-        <div className="col-span-2"><Field label="Output mong đợi"><input className="input" value={req.output ?? ''} onChange={(e) => setReq({ ...req, output: e.target.value })} /></Field></div>
+        <Field label="Ưu tiên"><select className="input" value={req.priority} onChange={(e) => setReq({ ...req, priority: e.target.value })}><option value="P0">Khẩn cấp</option><option value="P1">Cao</option><option value="P2">Vừa</option><option value="P3">Thấp</option></select></Field>
+        <div className="col-span-2"><Field label="Kết quả cần bàn giao *"><textarea className="input" value={req.output ?? ''} onChange={(e) => setReq({ ...req, output: e.target.value })} /></Field></div>
       </div>}
     </Modal>
   )
@@ -196,33 +130,40 @@ export function DepartmentReview() {
   useDB()
   const { id } = useParams()
   const d = find('departments', id)
-  if (!d) return <Empty />
+  const [fb, setFb] = useState<any>({ score: '4', note: '' })
+  if (!d) return <Forbidden />
   if (!check('department', 'read', d).ok) return <Forbidden />
-  const recv = T('coordination_requests').filter((r) => r.receiver_department_id === d.id)
+  const recv = T('coordination_requests').filter((r) => r.receiver_department_id === d.id || r.requester_department_id === d.id)
   const done = recv.filter((r) => r.status === 'completed')
   const ontime = done.filter((r) => Date.parse(r.completed_at) <= Date.parse(r.due_at))
   const reopen = recv.reduce((s, r) => s + (r.reopen_count ?? 0), 0)
-  const fb = recv.filter((r) => r.feedback)
+  const fbs = recv.filter((r) => r.feedback)
   const MIN = 3
-  const all = T('departments').map((x) => {
-    const rr = T('coordination_requests').filter((r) => r.receiver_department_id === x.id && r.status === 'completed')
-    return { id: x.id, name: x.name, n: rr.length, sla: rr.length ? (rr.filter((r) => Date.parse(r.completed_at) <= Date.parse(r.due_at)).length / rr.length) * 100 : null }
-  })
+  const slaRows = T('departments').map((x) => { const rr = T('coordination_requests').filter((r) => r.receiver_department_id === x.id && r.status === 'completed'); return { id: x.id, name: x.name, n: rr.length, v: rr.length ? (rr.filter((r) => Date.parse(r.completed_at) <= Date.parse(r.due_at)).length / rr.length) * 100 : null } }).filter((r) => r.n > 0)
   return (
     <div>
-      <PageHeader ui="UI-06-03" title={`Đánh giá phối hợp — ${d.name}`} subtitle={`Không xếp hạng khi mẫu < ${MIN} yêu cầu hoàn thành.`} />
-      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="card p-4"><div className="text-xs text-ink-500">Yêu cầu nhận</div><div className="text-2xl font-semibold">{recv.length}</div></div>
-        <div className="card p-4"><div className="text-xs text-ink-500">SLA đúng hạn</div><div className="text-2xl font-semibold">{done.length ? pct((ontime.length / done.length) * 100, 0) : '—'}</div><div className="text-xs text-ink-400">{ontime.length}/{done.length}</div></div>
-        <div className="card p-4"><div className="text-xs text-ink-500">Số lần mở lại</div><div className="text-2xl font-semibold">{reopen}</div></div>
-        <div className="card p-4"><div className="text-xs text-ink-500">Phản hồi bên yêu cầu (1–5)</div><div className="text-2xl font-semibold">{fb.length ? (fb.reduce((s, r) => s + r.feedback, 0) / fb.length).toFixed(1) : '—'}</div><div className="text-xs text-ink-400">{fb.length} phản hồi</div></div>
-      </div>
-      <Card title="So sánh chất lượng phối hợp (CC06.08)" pad={false}>
-        <Table rows={all} cols={[{ key: 'name', label: 'Đơn vị' }, { key: 'n', label: 'Mẫu' }, { key: 'sla', label: 'SLA đúng hạn', render: (r) => (r.n < MIN ? <span className="text-xs text-ink-400">Mẫu quá ít — không xếp hạng</span> : pct(r.sla, 0)) }]} />
-      </Card>
-      <Card className="mt-4" title="Chi tiết yêu cầu nhận" pad={false}>
-        <Table rows={recv} cols={[{ key: 'code', label: 'Mã' }, { key: 'title', label: 'Yêu cầu' }, { key: 'from', label: 'Từ', render: (r) => deptName(r.requester_department_id) }, { key: 'status', label: 'TT', render: (r) => <StatusBadge s={r.status} /> }, { key: 'feedback', label: 'Phản hồi', render: (r) => r.feedback ?? '—' }, { key: 'reopen', label: 'Mở lại', render: (r) => r.reopen_count ?? 0 }]} />
-      </Card>
+      <PageHeader ui="UI-06-03" title="Đánh giá phối hợp phòng ban" subtitle={`Chất lượng phối hợp · ${d.name} · Kỳ tháng ${new Date().getMonth() + 1}`} actions={<button className="btn-primary" onClick={() => document.getElementById('fb-note')?.focus()}>Gửi phản hồi</button>} />
+      <KpiRow>
+        <Kpi label="Yêu cầu" value={recv.length} sub="Đã ghi nhận" />
+        <Kpi label="Đúng SLA" value={done.length ? pct((ontime.length / done.length) * 100, 0) : '—'} sub="Theo kỳ" />
+        <Kpi label="Mở lại" value={reopen} sub="Cần xử lý" />
+        <Kpi label="Phản hồi" value={fbs.length ? `${(fbs.reduce((s, r) => s + r.feedback, 0) / fbs.length).toFixed(1).replace('.', ',')}/5` : '—'} sub={`${fbs.length} mẫu`} />
+      </KpiRow>
+      <Grid>
+        <Col>
+          <Card title="Yêu cầu phối hợp đã xử lý" pad={false}><Table rows={recv} cols={[{ key: 'title', label: 'Yêu cầu', render: (r) => `${r.code} · ${r.title}` }, { key: 'rc', label: 'Bên nhận', render: (r) => deptName(r.receiver_department_id) }, { key: 'sla', label: 'SLA', render: (r) => `${T('sla_policies').find((s) => s.service_type === r.service_type)?.hours ?? '—'}h` }, { key: 's', label: 'Trạng thái', render: (r) => <StatusBadge s={r.status} /> }]} /></Card>
+          <Card title="SLA theo đơn vị">{slaRows.map((r) => <BarRow key={r.id} label={r.name} value={r.n < MIN ? null : r.v} />)}<p className="mt-2 text-[10.5px] text-ink-500">Đơn vị có dưới {MIN} yêu cầu hoàn thành hiển thị "—" (không xếp hạng).</p></Card>
+        </Col>
+        <Card title="Đánh giá phối hợp">
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3"><Field label="Đơn vị"><input className="input" readOnly value={d.name} /></Field><Field label="Kỳ"><input className="input" readOnly value={`${String(new Date().getMonth() + 1).padStart(2, '0')}/${new Date().getFullYear()}`} /></Field></div>
+            <Field label="Chất lượng phản hồi"><select className="input" value={fb.score} onChange={(e) => setFb({ ...fb, score: e.target.value })}>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n}/5</option>)}</select></Field>
+            <Field label="Ghi chú"><textarea id="fb-note" className="input" value={fb.note} placeholder="Cần chốt thời gian cung cấp thông tin sớm hơn." onChange={(e) => setFb({ ...fb, note: e.target.value })} /></Field>
+            <button className="btn-primary" onClick={() => run(() => { const r = done.find((x) => !x.feedback && x.requester_department_id === me().department_id) ?? done.find((x) => !x.feedback); if (!r) throw new ApiError(409, 'NONE', 'Không còn yêu cầu hoàn thành chưa phản hồi.'); r.feedback = Number(fb.score); r.feedback_note = fb.note; r.version++; audit('coordination.feedback', 'coordination_requests', r.id, null, { feedback: r.feedback }); persist() }, 'Đã gửi đánh giá')}>Gửi đánh giá</button>
+            <InfoBanner>Không xếp hạng phòng ban khi mẫu quá ít.</InfoBanner>
+          </div>
+        </Card>
+      </Grid>
     </div>
   )
 }

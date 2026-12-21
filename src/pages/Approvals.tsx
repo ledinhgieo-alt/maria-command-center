@@ -1,21 +1,20 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Check, X, Undo2 } from 'lucide-react'
-import { ApiError, audit, find, insert, nowIso, persist, T, useDB, type Rec } from '../lib/db'
-import { check, deptName, me, rolesOf, scoped, userName } from '../lib/rbac'
+import { AlertTriangle, BarChart3, CheckSquare, FileText, Plus, Wallet } from 'lucide-react'
+import { ApiError, audit, find, insert, persist, T, useDB, type Rec } from '../lib/db'
+import { check, deptName, me, rolesOf, userName } from '../lib/rbac'
 import { currentApprovers, decideApproval, policyFor, transition } from '../lib/machines'
-import { ago, date, dt, money } from '../lib/format'
+import { date, dt, money } from '../lib/format'
 import { emit } from '../lib/events'
 import { currentPeriod } from '../lib/metrics'
-import { ActionBar, Badge, Card, DeptSelect, Empty, Field, Forbidden, History, InfoBanner, KV, Modal, PageHeader, run, StatusBadge, Table, Tabs, toast, UserSelect } from '../components/ui'
+import { ActionBar, Card, Col, DeptSelect, Field, Filters, FilterChip, Forbidden, Grid, History, InfoBanner, Kpi, KpiRow, ListRow, Modal, PageHeader, Pill, run, SearchChip, StatusBadge, Steps, Table, Tabs, Timeline, toast, UserSelect, Kv, type Tone } from '../components/ui'
 
-const BUDGET: Record<string, [string, string]> = { in_budget: ['Trong ngân sách', 'bg-emerald-50 text-emerald-700 ring-emerald-200'], over_budget: ['Ngoài ngân sách', 'bg-red-50 text-red-700 ring-red-200'], verify: ['Cần xác minh ngân sách', 'bg-amber-50 text-amber-800 ring-amber-200'] }
 const typeName = (c: string) => T('approval_types').find((t) => t.code === c)?.name ?? c
-
-function visible(r: Rec) {
-  const u = me()
-  return r.requester_id === u.id || currentApprovers(r).includes(u.id) || (r.steps ?? []).some((s: any) => s.approver_ids.includes(u.id)) || rolesOf(u).has('CEO') || rolesOf(u).has('COO') || check('approval', 'read', r).ok
-}
+const BUD: Record<string, [Tone, string]> = { in_budget: ['green', 'Trong ngân sách'], over_budget: ['amber', 'Ngoài ngân sách'], verify: ['blue', 'Cần xác minh'] }
+const budPill = (r: Rec) => r.budget_check ? <Pill tone={BUD[r.budget_check][0]}>{BUD[r.budget_check][1]}</Pill> : r.type_code === 'contract' ? <Pill tone="blue">Nghiệp vụ</Pill> : <Pill tone="gray">Chưa kiểm tra</Pill>
+const stPill = (r: Rec) => r.status === 'in_review' ? <Pill tone="amber">Chờ duyệt</Pill> : r.status === 'returned' ? <Pill tone="amber">Chờ bổ sung</Pill> : <StatusBadge s={r.status} />
+const dueOf = (r: Rec) => r.submitted_at ? new Date(Date.parse(r.submitted_at) + 3 * 864e5).toISOString() : null
+function visible(r: Rec) { const u = me(); return r.requester_id === u.id || currentApprovers(r).includes(u.id) || (r.steps ?? []).some((s: any) => s.approver_ids.includes(u.id)) || rolesOf(u).has('CEO') || rolesOf(u).has('COO') || check('approval', 'read', r).ok }
 
 // ---------------- UI-10-01 ----------------
 export function ApprovalInbox() {
@@ -23,45 +22,37 @@ export function ApprovalInbox() {
   const nav = useNavigate()
   const u = me()
   const [tab, setTab] = useState('mine')
+  const [q, setQ] = useState('')
   const all = T('approval_requests').filter(visible)
   const mine = T('approval_requests').filter((r) => currentApprovers(r).includes(u.id))
-  const sent = all.filter((r) => r.requester_id === u.id)
-  // SLA escalation — không auto approve
+  const lists: Record<string, Rec[]> = { mine, sent: all.filter((r) => r.requester_id === u.id), done: all.filter((r) => ['approved', 'rejected', 'implemented'].includes(r.status)), del: all.filter((r) => (r.steps ?? []).some((s: any) => s.decisions?.some((d: any) => d.on_behalf_of))) }
+  const rows = (lists[tab] ?? all).filter((r) => !q || `${r.code} ${r.title}`.toLowerCase().includes(q.toLowerCase()))
+  const acts = T('approval_requests').flatMap((r) => (r.steps ?? []).flatMap((s: any) => s.decisions.map((d: any) => ({ step: s.name, hours: (Date.parse(d.at) - Date.parse(r.submitted_at)) / 3600e3 }))))
+  const bn = Object.entries(acts.reduce((m: any, a) => { (m[a.step] ??= []).push(a.hours); return m }, {})).map(([k, v]: any) => { const s = [...v].sort((a: number, b: number) => a - b); return { id: k, step: k, n: s.length, median: s[Math.floor(s.length / 2)], p95: s[Math.min(s.length - 1, Math.floor(s.length * 0.95))] } })
   const runSla = () => run(() => {
     let n = 0
-    T('approval_requests').filter((r) => r.status === 'in_review' && Date.now() - Date.parse(r.submitted_at) > 24 * 3600e3).forEach((r) => {
-      const key = `approval-sla:${r.id}:step${r.current_step}`
-      const before = T('notifications').length
-      emit('approval.reminder', 'approval', r.id, { title: `Nhắc duyệt quá SLA 24h: ${r.title}`, link: `/approvals/${r.id}`, recipients: currentApprovers(r), severity: 'warning', dedupe_key: key })
-      if (T('notifications').length > before) n++
-    })
+    T('approval_requests').filter((r) => r.status === 'in_review' && Date.now() - Date.parse(r.submitted_at) > 24 * 3600e3).forEach((r) => { const b = T('notifications').length; emit('approval.reminder', 'approval', r.id, { title: `Nhắc duyệt quá SLA 24h: ${r.title}`, link: `/approvals/${r.id}`, recipients: currentApprovers(r), severity: 'warning', dedupe_key: `approval-sla:${r.id}:step${r.current_step}` }); if (T('notifications').length > b) n++ })
     persist(); toast('info', `Đã nhắc ${n} yêu cầu quá SLA. Hệ thống KHÔNG tự duyệt khi quá hạn.`)
   })
-  // bottleneck (CC10.12)
-  const acts = T('approval_requests').flatMap((r) => (r.steps ?? []).flatMap((s: any) => s.decisions.map((d: any) => ({ step: s.name, type: r.type_code, hours: (Date.parse(d.at) - Date.parse(r.submitted_at)) / 3600e3 }))))
-  const byStep = Object.entries(acts.reduce((m: any, a) => { (m[a.step] ??= []).push(a.hours); return m }, {})).map(([k, v]: any) => { const s = [...v].sort((a: number, b: number) => a - b); return { id: k, step: k, n: s.length, median: s[Math.floor(s.length / 2)], p95: s[Math.min(s.length - 1, Math.floor(s.length * 0.95))] } })
-  const list = tab === 'mine' ? mine : tab === 'sent' ? sent : all
   return (
     <div>
-      <PageHeader ui="UI-10-01" title="Hộp phê duyệt" subtitle="Inbox theo actor và uỷ quyền; quyết định phê duyệt không đồng nghĩa thanh toán; không hiển thị hồ sơ ngoài quyền." actions={<><button className="btn-ghost" onClick={runSla}>Kiểm tra quá hạn</button><Link className="btn-primary" to="/approvals/new">Tạo yêu cầu</Link></>} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ key: 'mine', label: `Chờ tôi duyệt (${mine.length})` }, { key: 'sent', label: `Tôi đề nghị (${sent.length})` }, { key: 'all', label: `Trong phạm vi (${all.length})` }, { key: 'bn', label: 'Điểm nghẽn' }]} />
-      {tab === 'bn' ? (
-        <Card title="Thời gian xử lý theo bước (CC10.12) — tách thời gian chờ bổ sung" pad={false}>
-          <Table rows={byStep} cols={[{ key: 'step', label: 'Bước' }, { key: 'n', label: 'Số quyết định' }, { key: 'median', label: 'Median (giờ)', render: (r) => r.median.toFixed(1) }, { key: 'p95', label: 'p95 (giờ)', render: (r) => r.p95.toFixed(1) }]} empty="Chưa đủ dữ liệu." />
-        </Card>
-      ) : (
-        <Card pad={false}>
-          <Table rows={list} onRow={(r) => nav(`/approvals/${r.id}`)} empty="Không có yêu cầu." cols={[
-            { key: 'code', label: 'Mã' }, { key: 'title', label: 'Yêu cầu' }, { key: 'type', label: 'Loại', render: (r) => typeName(r.type_code) },
-            { key: 'amount', label: 'Số tiền', render: (r) => money(r.amount), sort: (r) => Number(r.amount) },
-            { key: 'budget', label: 'Ngân sách', render: (r) => r.budget_check ? <Badge className={BUDGET[r.budget_check][1]}>{BUDGET[r.budget_check][0]}</Badge> : '—' },
-            { key: 'req', label: 'Người đề nghị', render: (r) => userName(r.requester_id) },
-            { key: 'step', label: 'Bước hiện tại', render: (r) => (r.status === 'in_review' ? `${r.current_step + 1}/${r.steps.length} · ${r.steps[r.current_step].name}` : '—') },
-            { key: 'age', label: 'Tuổi', render: (r) => (r.submitted_at ? ago(r.submitted_at) : '—'), sort: (r) => r.submitted_at },
-            { key: 'status', label: 'TT', render: (r) => <StatusBadge s={r.status} /> },
-          ]} />
-        </Card>
-      )}
+      <PageHeader ui="UI-10-01" title="Hộp phê duyệt" subtitle="Hộp phê duyệt · Các yêu cầu thuộc thẩm quyền" actions={<><button className="btn-ghost" onClick={runSla}>Kiểm tra quá hạn</button><Link className="btn-primary" to="/approvals/new"><Plus size={14} />Tạo yêu cầu</Link></>} />
+      <KpiRow>
+        <Kpi label="Chờ tôi duyệt" value={mine.length} tone="amber" sub={`${mine.filter((r) => r.budget_check === 'over_budget' || Number(r.amount) > 300e6).length} ưu tiên cao`} />
+        <Kpi label="Cần bổ sung" value={all.filter((r) => r.status === 'returned').length} sub="Đợi người yêu cầu" />
+        <Kpi label="Đã xử lý" value={lists.done.length} sub={`Tháng ${new Date().getMonth() + 1}`} />
+        <Kpi label="Ngoài ngân sách" value={all.filter((r) => r.budget_check === 'over_budget' && r.status === 'in_review').length} tone="red" sub="Cần kiểm tra" />
+      </KpiRow>
+      <Card title="Danh sách phê duyệt" pad={false} className="mb-4">
+        <div className="px-[18px]"><Tabs value={tab} onChange={setTab} tabs={[{ key: 'mine', label: 'Chờ tôi duyệt' }, { key: 'sent', label: 'Tôi gửi' }, { key: 'done', label: 'Đã xử lý' }, { key: 'del', label: 'Ủy quyền' }, { key: 'all', label: 'Trong phạm vi' }, { key: 'bn', label: 'Điểm nghẽn' }]} />
+          {tab !== 'bn' && <Filters><SearchChip value={q} onChange={setQ} placeholder="Tìm yêu cầu" /><FilterChip>Loại yêu cầu</FilterChip><FilterChip>Ngân sách</FilterChip><FilterChip>SLA</FilterChip></Filters>}</div>
+        {tab === 'bn' ? <Table rows={bn} empty="Chưa đủ dữ liệu." cols={[{ key: 'step', label: 'Bước' }, { key: 'n', label: 'Số quyết định' }, { key: 'median', label: 'Median (giờ)', render: (r) => r.median.toFixed(1) }, { key: 'p95', label: 'p95 (giờ)', render: (r) => r.p95.toFixed(1) }]} />
+          : <Table rows={rows} onRow={(r) => nav(`/approvals/${r.id}`)} empty="Không có yêu cầu." cols={[{ key: 'title', label: 'Yêu cầu', render: (r) => `${r.code} · ${r.title}` }, { key: 'd', label: 'Đơn vị', render: (r) => deptName(r.department_id) }, { key: 'a', label: 'Giá trị', render: (r) => (r.amount ? `${Math.round(r.amount / 1e6)} triệu đ` : '—'), sort: (r) => Number(r.amount) }, { key: 'b', label: 'Ngân sách', render: budPill }, { key: 'due', label: 'Hạn', render: (r) => (dueOf(r) ? date(dueOf(r)).slice(0, 5) : '—') }, { key: 's', label: 'Trạng thái', render: stPill }]} />}
+      </Card>
+      <Grid cols="1-1">
+        <Card title="Ưu tiên xử lý">{mine.slice(0, 3).map((r) => <ListRow key={r.id} to={`/approvals/${r.id}`} icon={r.budget_check === 'over_budget' ? AlertTriangle : Wallet} tone={r.budget_check === 'over_budget' ? 'red' : 'amber'} title={`${r.code} · ${r.title.slice(0, 38)}`} sub={`${Math.round(Number(r.amount) / 1e6)} triệu · ${BUD[r.budget_check]?.[1] ?? '—'}`} right={r.budget_check === 'over_budget' ? <Pill tone="amber">Cần kiểm tra</Pill> : <Pill tone="amber">Chờ duyệt</Pill>} />)}{!mine.length && <p className="text-[12px] text-ink-500">Không có yêu cầu chờ bạn duyệt.</p>}</Card>
+        <Card title="Quy tắc phê duyệt"><InfoBanner>Theo ma trận thẩm quyền đang có hiệu lực. Không tự duyệt vượt quyền.</InfoBanner><div className="grid grid-cols-2 gap-4"><Kv label="Luồng">Theo loại yêu cầu</Kv><Kv label="Nhật ký">Được lưu đầy đủ</Kv><Kv label="Thời hạn">Theo SLA</Kv><Kv label="Ủy quyền">Có thời hạn</Kv></div></Card>
+      </Grid>
     </div>
   )
 }
@@ -71,62 +62,54 @@ export function ApprovalDetail() {
   useDB()
   const { id } = useParams()
   const r = find('approval_requests', id)
+  const [note, setNote] = useState('')
   const [dlg, setDlg] = useState<null | 'reject' | 'return'>(null)
   const [reason, setReason] = useState('')
   const [simVersion, setSimVersion] = useState<number | null>(null)
   if (!r || !visible(r)) return <Forbidden reason="Không tìm thấy hồ sơ hoặc ngoài quyền (404 che tồn tại)." />
   const u = me()
-  const iAmApprover = currentApprovers(r).includes(u.id)
+  const iAm = currentApprovers(r).includes(u.id)
   const decide = (d: 'approve' | 'reject' | 'return', rsn?: string) => {
-    const res = run(() => decideApproval(r.id, d, { expected_version: simVersion ?? r.version, reason: rsn, idempotencyKey: `decide:${r.id}:${r.version}:${u.id}` }), d === 'approve' ? 'Đã phê duyệt bước.' : d === 'reject' ? 'Đã từ chối.' : 'Đã trả lại để bổ sung.')
-    setSimVersion(null) // sau 409 người dùng được "refresh" phiên bản mới nhất
-    if (res) { setDlg(null); setReason('') }
+    const res = run(() => decideApproval(r.id, d, { expected_version: simVersion ?? r.version, reason: rsn, idempotencyKey: `decide:${r.id}:${r.version}:${u.id}` }), d === 'approve' ? 'Đã lưu thành công' : d === 'reject' ? 'Đã từ chối' : 'Đã trả lại để bổ sung')
+    setSimVersion(null)
+    if (res) { setDlg(null); setReason(''); setNote('') }
   }
-  const b = T('budget_snapshots').find((x) => x.cost_center_department_id === r.department_id && x.period === r.period)
+  const due = dueOf(r)
+  const left = due ? Math.max(0, Date.parse(due) - Date.now()) : 0
+  const flow = [{ title: `${deptName(r.department_id)} · gửi`, sub: r.submitted_at ? dt(r.submitted_at) : 'Chưa gửi', done: !!r.submitted_at }, ...(r.steps ?? []).map((s: any) => ({ title: `${s.name} · ${s.status === 'approved' ? 'đã duyệt' : s.status === 'pending' ? 'chờ quyết định' : s.status === 'rejected' ? 'từ chối' : s.status === 'returned' ? 'trả lại' : 'chờ'}`, sub: s.decisions.length ? s.decisions.map((d: any) => `${userName(d.actor_id)}${d.on_behalf_of ? ` (thay ${userName(d.on_behalf_of)})` : ''} · ${dt(d.at)}`).join('; ') : s.approver_ids.map(userName).join(', '), done: s.status === 'approved' })), { title: 'Thực hiện', sub: r.status === 'implemented' ? 'Đã triển khai' : 'Sau khi được duyệt', done: r.status === 'implemented' }]
   return (
     <div>
-      <PageHeader ui="UI-10-02" title={`${r.code} · ${r.title}`} subtitle={`${typeName(r.type_code)} · ${deptName(r.department_id)} · đề nghị bởi ${userName(r.requester_id)} · gửi ${dt(r.submitted_at)}`} actions={<StatusBadge s={r.status} />} />
-      {r.status === 'in_review' && iAmApprover && (
-        <Card className="mb-4" title="Quyết định của bạn">
-          <div className="flex flex-wrap gap-2">
-            <button className="btn-primary" onClick={() => decide('approve')}><Check size={14} />Phê duyệt</button>
-            <button className="btn-ghost" onClick={() => setDlg('return')}><Undo2 size={14} />Trả lại bổ sung</button>
-            <button className="btn-danger" onClick={() => setDlg('reject')}><X size={14} />Từ chối</button>
-            <button className="btn-ghost text-xs" title="Mô phỏng hai người duyệt đồng thời" onClick={() => { setSimVersion(r.version - 1); toast('info', 'Đang giả lập giữ phiên bản cũ (như người khác vừa duyệt trước). Bấm Phê duyệt để thấy lỗi 409.') }}>Thử duyệt đồng thời</button>
-          </div>
-          {r.steps[r.current_step].approver_ids.includes(u.id) ? null : <p className="mt-2 text-xs text-violet-700">Bạn duyệt thay theo uỷ quyền.</p>}
+      <PageHeader ui="UI-10-02" title="Hồ sơ yêu cầu" subtitle={`${r.code} · ${r.title}`} actions={<button className="btn-primary" disabled={!iAm || r.status !== 'in_review'} title={iAm ? '' : 'Bạn không phải người duyệt bước hiện tại'} onClick={() => decide('approve', note || undefined)}>Phê duyệt</button>} />
+      {r.status === 'in_review' && u.id === r.requester_id && <InfoBanner>Bạn là người đề nghị — không thể tự duyệt. Người duyệt hiện tại: {currentApprovers(r).map(userName).join(', ')}.</InfoBanner>}
+      <Grid>
+        <Card title={`Hồ sơ yêu cầu ${r.code}`}>
+          <div className="grid grid-cols-2 gap-4"><Kv label="Phòng ban">{deptName(r.department_id)}</Kv><Kv label="Người yêu cầu">{userName(r.requester_id)}</Kv><Kv label="Giá trị">{money(r.amount, { short: false })}</Kv><Kv label="Ngân sách">{budPill(r)}</Kv><Kv label="Ngày gửi">{date(r.submitted_at)}</Kv><Kv label="Hạn xử lý">{date(due)}</Kv></div>
+          <div className="kicker mb-2 mt-5">Nội dung đề nghị</div>
+          <Field label="Mục đích"><textarea className="input" readOnly value={`${r.reason}${r.vendor ? `\nNhà cung cấp: ${r.vendor}` : ''}`} /></Field>
+          <div className="kicker mb-1 mt-5">Tài liệu đính kèm</div>
+          {[r.attachment ?? 'Bao_gia.pdf', 'Ke_hoach_lien_quan.xlsx'].map((f) => <ListRow key={f} icon={FileText} title={f} sub={`Tài liệu giả lập · ${date(r.created_at).slice(0, 5)}`} right={<Pill tone="blue">Đính kèm</Pill>} />)}
+          <div className="kicker mb-2 mt-5">Kết quả thẩm định</div>
+          <InfoBanner>Nguồn ngân sách {r.budget_check === 'in_budget' ? 'đã được đối chiếu' : r.budget_check === 'over_budget' ? 'không đủ — thêm bước CEO' : 'cần xác minh'}; quyết định phê duyệt không phải thanh toán.</InfoBanner>
+          {r.status === 'approved' && <div className="text-[12px]">Bằng chứng triển khai: {r.implementation_evidence ?? <span className="text-ink-500">chưa có</span>} {u.id === r.requester_id && !r.implementation_evidence && <button className="ml-2 text-brand-600 hover:underline" onClick={() => run(() => { const e = prompt('Bằng chứng (PO số, hợp đồng…):'); if (!e) return; r.implementation_evidence = e; r.version++; persist() }, 'Đã ghi bằng chứng')}>Thêm</button>}</div>}
+          <div className="mt-3"><ActionBar entity="approval" rec={r} /></div>
         </Card>
-      )}
-      {r.status === 'in_review' && u.id === r.requester_id && <InfoBanner>Bạn là người đề nghị — không thể tự duyệt (separation of duties). Người duyệt hiện tại: {currentApprovers(r).map(userName).join(', ')}.</InfoBanner>}
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <Card title="Hồ sơ yêu cầu" className="xl:col-span-2">
-          <KV items={[['Số tiền', <b>{money(r.amount, { short: false })} {r.currency}</b>], ['Nhà cung cấp / đối tác', r.vendor ?? r.counterparty ?? '—'], ['Lý do', r.reason], ['Kỳ ngân sách', r.period], ['Cost center', deptName(r.department_id)], ['Kiểm tra ngân sách (CC10.05)', r.budget_check ? <Badge className={BUDGET[r.budget_check][1]}>{BUDGET[r.budget_check][0]}</Badge> : '—'], ['Ngân sách khả dụng', b && check('finance', 'read', b).ok ? `${money(b.approved - b.actual - b.committed)} (as-of ${dt(b.as_of)})` : 'Không có quyền xem / chưa có'], ['Chính sách (snapshot khoá lúc gửi)', r.policy_snapshot ? `${r.policy_snapshot.code} v${r.policy_snapshot.version}` : '—']]} />
-          <p className="mt-3 text-[11px] text-ink-400">Phê duyệt chỉ là quyết định quản trị — MCC không ghi bút toán, không chuyển tiền.</p>
-          <div className="mt-3 border-t border-ink-100 pt-3"><ActionBar entity="approval" rec={r} /></div>
-          {r.status === 'approved' && (
-            <div className="mt-3 rounded-lg bg-ink-50 p-3 text-sm">
-              <b>Sau phê duyệt (CC10.10):</b> bằng chứng triển khai: {r.implementation_evidence ?? <span className="text-ink-400">chưa có</span>}
-              {(u.id === r.requester_id) && !r.implementation_evidence && <button className="btn-ghost ml-2 px-2 py-0.5 text-xs" onClick={() => run(() => { const e = prompt('Bằng chứng (PO số, hợp đồng…):'); if (!e) return; r.implementation_evidence = e; r.version++; persist() }, 'Đã ghi bằng chứng.')}>Thêm bằng chứng</button>}
+        <Col>
+          <Card title="Luồng phê duyệt">
+            <Timeline items={flow} />
+            <div className="mt-4"><Field label="Ghi chú quyết định"><textarea className="input" disabled={!iAm} placeholder="Nhập ý kiến phê duyệt…" value={note} onChange={(e) => setNote(e.target.value)} /></Field></div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button className="btn-danger" disabled={!iAm || r.status !== 'in_review'} onClick={() => { setReason(note); setDlg('reject') }}>Từ chối</button>
+              <button className="btn-ghost" disabled={!iAm || r.status !== 'in_review'} onClick={() => { setReason(note); setDlg('return') }}>Trả lại</button>
+              <button className="btn-primary" disabled={!iAm || r.status !== 'in_review'} onClick={() => decide('approve', note || undefined)}>Duyệt</button>
+              {iAm && r.status === 'in_review' && <button className="btn-ghost text-[11px]" onClick={() => { setSimVersion(r.version - 1); toast('info', 'Giả lập: người khác vừa duyệt trước — bấm Duyệt để thấy lỗi 409.') }}>Thử duyệt đồng thời</button>}
             </div>
-          )}
-        </Card>
-        <Card title="Luồng duyệt (CC10.03, CC10.07)">
-          {(r.steps ?? []).length ? (
-            <ol className="space-y-3">
-              {r.steps.map((s: any) => (
-                <li key={s.idx} className={`rounded-lg border p-2 text-sm ${s.status === 'pending' ? 'border-violet-300 bg-violet-50' : 'border-ink-200'}`}>
-                  <div className="flex items-center justify-between"><b>Bước {s.idx + 1}: {s.name}</b><StatusBadge s={s.status === 'waiting' ? 'planned' : s.status} /></div>
-                  <div className="text-xs text-ink-500">Chế độ: {s.mode === 'all' ? 'Tất cả (song song)' : s.mode === 'quorum' ? 'Quorum' : 'Bất kỳ một người'} · {s.approver_ids.map(userName).join(', ')}</div>
-                  {s.decisions.map((d: any, i: number) => <div key={i} className="mt-1 text-xs">→ {userName(d.actor_id)}{d.on_behalf_of && ` (thay ${userName(d.on_behalf_of)})`}: <b>{d.decision}</b> · {dt(d.at)}{d.reason && ` · "${d.reason}"`}</div>)}
-                </li>
-              ))}
-            </ol>
-          ) : <Empty text="Chưa gửi duyệt." />}
-        </Card>
-        <Card title="Lịch sử (CC10.11) — quyết định đã ra không sửa được" className="xl:col-span-3"><History rec={r} /></Card>
-      </div>
-      <Modal open={!!dlg} onClose={() => setDlg(null)} title={dlg === 'reject' ? 'Từ chối — lý do bắt buộc' : 'Trả lại bổ sung — lý do bắt buộc'} footer={<><button className="btn-ghost" onClick={() => setDlg(null)}>Huỷ</button><button className={dlg === 'reject' ? 'btn-danger' : 'btn-primary'} onClick={() => decide(dlg!, reason)}>Xác nhận</button></>}>
-        <Field label="Lý do"><textarea className="input min-h-24" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+          </Card>
+          <Card title="Hạn xử lý"><div className="grid grid-cols-2 gap-4"><Kv label="SLA còn">{r.status === 'in_review' ? `${Math.floor(left / 864e5)} ngày ${Math.floor((left % 864e5) / 3600e3)} giờ` : '—'}</Kv><Kv label="Policy">{r.policy_snapshot ? `${r.policy_snapshot.code} v${r.policy_snapshot.version} (đã khóa)` : 'Theo phiên bản đã duyệt'}</Kv></div></Card>
+          <Card title="Lịch sử"><History rec={r} /></Card>
+        </Col>
+      </Grid>
+      <Modal open={!!dlg} onClose={() => setDlg(null)} title={dlg === 'reject' ? 'Từ chối yêu cầu' : 'Trả lại yêu cầu'} sub={dlg === 'reject' ? 'Yêu cầu sẽ kết thúc; người yêu cầu nhận lý do.' : 'Người yêu cầu sẽ nhận lý do và bổ sung hồ sơ.'} footer={<><button className="btn-ghost" onClick={() => setDlg(null)}>Hủy</button><button className="btn-danger" onClick={() => decide(dlg!, reason)}>{dlg === 'reject' ? 'Từ chối' : 'Trả lại'}</button></>}>
+        <Field label="Lý do *"><textarea className="input" value={reason} placeholder="Cần bổ sung bằng chứng và đối chiếu ngân sách." onChange={(e) => setReason(e.target.value)} /></Field>
       </Modal>
     </div>
   )
@@ -138,52 +121,53 @@ export function ApprovalNew() {
   const nav = useNavigate()
   const u = me()
   const types = T('approval_types').filter((t) => t.status === 'effective')
-  const [f, setF] = useState<any>({ type_code: types[0]?.code, department_id: u.department_id, period: currentPeriod(), currency: 'VND' })
-  const [preview, setPreview] = useState(false)
+  const [f, setF] = useState<any>({ type_code: types[0]?.code, department_id: u.department_id, period: currentPeriod(), currency: 'VND', amount: '', reason: '', title: '' })
+  const [errs, setErrs] = useState<Record<string, string>>({})
   const type = types.find((t) => t.code === f.type_code)
   const pol = policyFor({ ...f, amount: Number(f.amount || 0) } as any)
   const b = T('budget_snapshots').find((x) => x.cost_center_department_id === f.department_id && x.period === f.period)
+  const avail = b ? b.approved - b.actual - b.committed : null
+  const budSt = !b || b.stale ? 'verify' : Number(f.amount || 0) <= (avail ?? 0) ? 'in_budget' : 'over_budget'
   const submit = (send: boolean) => run(() => {
-    const e: string[] = []
-    if (!f.title) e.push('tiêu đề'); if (!f.amount || Number(f.amount) <= 0) e.push('số tiền'); if (!f.reason) e.push('lý do')
-    if (e.length) throw new ApiError(422, 'VALIDATION', 'Thiếu: ' + e.join(', '))
-    const r = insert('approval_requests', { ...f, amount: Number(f.amount), code: 'PD-' + (900 + T('approval_requests').length + 20), requester_id: u.id, status: 'draft', schema_version: type?.schema_version })
-    audit('approval.create', 'approval_requests', r.id, null, r)
-    persist()
+    const e: Record<string, string> = {}
+    if (!f.title) e.title = 'Bắt buộc'; if (!f.amount || Number(f.amount) <= 0) e.amount = 'Bắt buộc'; if (!f.reason) e.reason = 'Bắt buộc'
+    setErrs(e); if (Object.keys(e).length) throw new ApiError(422, 'VALIDATION', 'Bổ sung các trường bắt buộc trước khi gửi.', e)
+    const r = insert('approval_requests', { ...f, amount: Number(f.amount), code: 'PD-' + String(T('approval_requests').length + 1).padStart(3, '0'), requester_id: u.id, status: 'draft', schema_version: type?.schema_version })
+    audit('approval.create', 'approval_requests', r.id, null, r); persist()
     if (send) transition('approval', r.id, 'submit', { expected_version: r.version, idempotencyKey: `submit:${r.id}` })
     nav(`/approvals/${r.id}`)
-  }, send ? 'Đã gửi duyệt — luồng định tuyến theo chính sách hiệu lực.' : 'Đã lưu nháp.')
+  }, send ? 'Đã gửi yêu cầu — định tuyến theo chính sách hiệu lực' : 'Đã lưu nháp')
   return (
     <div>
-      <PageHeader ui="UI-10-03" title="Tạo yêu cầu phê duyệt" subtitle="Form theo loại yêu cầu có version; routing theo hạn mức, đơn vị, hiệu lực; deny-by-default nếu chưa có chính sách." />
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <Card title="Thông tin yêu cầu" className="xl:col-span-2">
+      <PageHeader ui="UI-10-03" title="Tạo yêu cầu phê duyệt" subtitle="Tạo yêu cầu · Xem trước luồng phê duyệt" actions={<button className="btn-primary" onClick={() => submit(true)}>Gửi yêu cầu</button>} />
+      <Grid>
+        <Card title="Thông tin yêu cầu">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <Field label="Loại yêu cầu (CC10.02)"><select className="input" value={f.type_code} onChange={(e) => setF({ ...f, type_code: e.target.value })}>{types.map((t) => <option key={t.code} value={t.code}>{t.name} (schema v{t.schema_version})</option>)}</select></Field>
-            <Field label="Cost center"><DeptSelect value={f.department_id} onChange={(v) => setF({ ...f, department_id: v })} allowEmpty={false} /></Field>
-            <div className="md:col-span-2"><Field label="Tiêu đề *"><input className="input" value={f.title ?? ''} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field></div>
-            <Field label="Số tiền (VND) *" hint={f.amount ? money(Number(f.amount), { short: false }) : ''}><input className="input" type="number" value={f.amount ?? ''} onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+            <Field label="Loại yêu cầu *"><select className="input" value={f.type_code} onChange={(e) => setF({ ...f, type_code: e.target.value })}>{types.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}</select></Field>
+            <Field label="Đơn vị *"><DeptSelect value={f.department_id} onChange={(v) => setF({ ...f, department_id: v })} allowEmpty={false} /></Field>
+            <div className="md:col-span-2"><Field label="Tiêu đề *" error={errs.title}><input className="input" value={f.title} placeholder="Đề nghị mua nguyên vật liệu" onChange={(e) => setF({ ...f, title: e.target.value })} /></Field></div>
+            <Field label="Giá trị *" error={errs.amount} hint={f.amount ? money(Number(f.amount), { short: false }) : undefined}><input className="input" type="number" value={f.amount} placeholder="85000000" onChange={(e) => setF({ ...f, amount: e.target.value })} /></Field>
+            <Field label="Cost center"><input className="input" readOnly value={deptName(f.department_id)} /></Field>
             <Field label="Kỳ ngân sách"><input className="input" value={f.period} onChange={(e) => setF({ ...f, period: e.target.value })} /></Field>
-            {type?.fields.includes('vendor') && <Field label="Nhà cung cấp"><input className="input" value={f.vendor ?? ''} onChange={(e) => setF({ ...f, vendor: e.target.value })} /></Field>}
-            {type?.fields.includes('counterparty') && <Field label="Đối tác"><input className="input" value={f.counterparty ?? ''} onChange={(e) => setF({ ...f, counterparty: e.target.value })} /></Field>}
-            <div className="md:col-span-2"><Field label="Lý do *"><textarea className="input" value={f.reason ?? ''} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field></div>
-            <div className="md:col-span-2"><Field label="Đính kèm (tên file, lưu private)"><input className="input" value={f.attachment ?? ''} onChange={(e) => setF({ ...f, attachment: e.target.value })} /></Field></div>
+            <Field label="Deadline"><input className="input" type="date" value={f.deadline ?? ''} onChange={(e) => setF({ ...f, deadline: e.target.value })} /></Field>
+            {type?.fields.includes('vendor') && <div className="md:col-span-2"><Field label="Nhà cung cấp"><input className="input" value={f.vendor ?? ''} onChange={(e) => setF({ ...f, vendor: e.target.value })} /></Field></div>}
+            <div className="md:col-span-2"><Field label="Mục đích *" error={errs.reason}><textarea className="input" value={f.reason} placeholder="Bổ sung nguyên vật liệu cho kế hoạch sản xuất." onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field></div>
           </div>
-          <div className="mt-4 flex justify-end gap-2"><button className="btn-ghost" onClick={() => setPreview(true)}>Preview</button><button className="btn-ghost" onClick={() => submit(false)}>Lưu nháp</button><button className="btn-primary" onClick={() => submit(true)}>Gửi duyệt</button></div>
+          <div className="kicker mb-1 mt-4">Đính kèm bằng chứng</div>
+          <ListRow icon={FileText} title={f.attachment || 'Báo giá và kế hoạch'} sub={f.attachment ? 'Đã đính kèm 1 tệp' : 'Chưa đính kèm'} right={f.attachment ? <Pill tone="green">Đủ hồ sơ</Pill> : <button className="btn-ghost h-7 px-2 text-[11px]" onClick={() => setF({ ...f, attachment: prompt('Tên tệp đính kèm:', 'Bao_gia_NVL.pdf') ?? '' })}>Đính kèm</button>} />
+          <div className="mt-3 flex gap-2"><button className="btn-ghost" onClick={() => submit(false)}>Lưu nháp</button><button className="btn-primary" onClick={() => submit(true)}>Gửi yêu cầu</button></div>
         </Card>
-        <Card title="Định tuyến dự kiến">
-          {pol ? <>
-            <p className="text-sm">Chính sách <b>{pol.code}</b> v{pol.policy_version} ({money(pol.min_amount)} – {pol.max_amount ? money(pol.max_amount) : '∞'})</p>
-            <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm">{pol.steps.map((s: any, i: number) => <li key={i}>{s.name}</li>)}</ol>
-            <p className="mt-2 text-[11px] text-amber-700">{pol.note}</p>
-          </> : <InfoBanner tone="warn">Không có chính sách hiệu lực cho loại/hạn mức này → hệ thống sẽ từ chối gửi (deny-by-default).</InfoBanner>}
-          <div className="mt-3 border-t border-ink-100 pt-3 text-sm">
-            <b>Ngân sách (CC10.05):</b>{' '}
-            {b ? (b.stale ? 'Nguồn stale → chuyển xác minh' : Number(f.amount || 0) <= b.approved - b.actual - b.committed ? <span className="text-emerald-700">Trong ngân sách (khả dụng {money(b.approved - b.actual - b.committed)})</span> : <span className="text-red-600">Ngoài ngân sách — thêm bước CEO</span>) : 'Không có dữ liệu ngân sách → chuyển xác minh'}
-          </div>
-        </Card>
-      </div>
-      <Modal open={preview} onClose={() => setPreview(false)} title="Preview hồ sơ"><KV items={[['Loại', type?.name], ['Tiêu đề', f.title], ['Số tiền', money(Number(f.amount || 0), { short: false })], ['Cost center', deptName(f.department_id)], ['Lý do', f.reason], ['Đính kèm', f.attachment || '—']]} /></Modal>
+        <Col>
+          <Card title="Kiểm tra ngân sách">
+            <div className="grid grid-cols-2 gap-4"><Kv label="Trạng thái"><Pill tone={BUD[budSt][0]}>{BUD[budSt][1]}</Pill></Kv><Kv label="Nguồn">Tài chính</Kv><Kv label="Cập nhật">{b ? dt(b.as_of) : '—'}</Kv><Kv label="Khả dụng">{avail != null && check('finance', 'read', b!).ok ? money(avail) : 'Theo quyền'}</Kv></div>
+            <div className="mt-3"><InfoBanner>Kiểm tra thẩm quyền khi gửi. Không tự đặt hạn mức.</InfoBanner></div>
+          </Card>
+          <Card title="Xem trước luồng">
+            {pol ? <Timeline items={[{ title: deptName(f.department_id), sub: 'Người yêu cầu' }, ...pol.steps.map((s: any) => ({ title: s.name, sub: s.mode === 'all' ? 'Song song — tất cả' : 'Cấp duyệt theo chính sách', done: false })), ...(budSt === 'over_budget' ? [{ title: 'CEO (ngoài ngân sách)', sub: 'Bổ sung tự động', done: false }] : [])]} /> : <InfoBanner tone="warn">Chưa có chính sách hiệu lực cho loại/hạn mức này → sẽ bị từ chối gửi (deny-by-default).</InfoBanner>}
+            {pol && <p className="mt-3 text-[11px] text-warnc-fg">{pol.code} v{pol.policy_version} · {pol.note}</p>}
+          </Card>
+        </Col>
+      </Grid>
     </div>
   )
 }
@@ -191,30 +175,46 @@ export function ApprovalNew() {
 // ---------------- UI-10-04 ----------------
 export function ApprovalPolicies() {
   useDB()
-  const [tab, setTab] = useState('pol')
+  const [tab, setTab] = useState('flow')
   const [del, setDel] = useState<any>(null)
+  const pols = T('approval_policies')
+  const [selPol, setSelPol] = useState(pols[0]?.id)
+  const pol = find('approval_policies', selPol) ?? pols[0]
+  const [step, setStep] = useState<any>({ name: 'Kiểm tra ngân sách', actor: 'Tài chính', order: '2', sla: 'Theo quy định', cond: 'Chờ Ban Giám đốc cấu hình' })
   const u = me()
   const canConfig = rolesOf(u).has('CEO') || rolesOf(u).has('COO')
   return (
     <div>
-      <PageHeader ui="UI-10-04" title="Cấu hình luồng và uỷ quyền" subtitle="Hạn mức là GIẢ LẬP chờ BGĐ duyệt ma trận — không tự đặt số tiền trong production." actions={<button className="btn-primary" onClick={() => setDel({ delegator_id: u.id, type_code: 'purchase' })}>Tạo uỷ quyền</button>} />
-      <Tabs value={tab} onChange={setTab} tabs={[{ key: 'pol', label: 'Chính sách & hạn mức' }, { key: 'type', label: 'Loại yêu cầu' }, { key: 'del', label: 'Uỷ quyền' }]} />
-      {tab === 'pol' && <Card pad={false}><Table rows={T('approval_policies')} cols={[{ key: 'code', label: 'Mã' }, { key: 'type', label: 'Loại', render: (p) => typeName(p.type_code) }, { key: 'range', label: 'Hạn mức (CC10.04)', render: (p) => `${money(p.min_amount)} – ${p.max_amount ? money(p.max_amount) : '∞'}` }, { key: 'steps', label: 'Các bước', render: (p) => p.steps.map((s: any) => `${s.name}${s.mode === 'all' ? ' [tất cả]' : ''}`).join(' → ') }, { key: 'v', label: 'Version', render: (p) => `v${p.policy_version}` }, { key: 'status', label: 'TT', render: (p) => <StatusBadge s={p.status} /> }, { key: 'note', label: 'Ghi chú' }]} /></Card>}
-      {tab === 'type' && <Card pad={false}><Table rows={T('approval_types')} cols={[{ key: 'code', label: 'Mã' }, { key: 'name', label: 'Tên' }, { key: 'schema_version', label: 'Schema' }, { key: 'fields', label: 'Trường', render: (t) => t.fields.join(', ') }, { key: 'owner', label: 'Owner', render: (t) => userName(t.owner_id) }, { key: 'status', label: 'TT', render: (t) => <StatusBadge s={t.status} /> }, { key: 'act', label: '', render: (t) => t.status === 'draft' && canConfig && <button className="btn-ghost px-2 py-0.5 text-xs" onClick={() => run(() => { if (!T('approval_policies').some((p) => p.type_code === t.code && p.status === 'effective')) throw new ApiError(422, 'NO_POLICY', 'Chưa có chính sách phê duyệt hiệu lực — không thể publish loại này.'); t.status = 'effective'; persist() }, 'Đã publish.')}>Publish</button> }]} /></Card>}
-      {tab === 'del' && <Card title="Uỷ quyền (CC10.08) — không vượt quyền, có thời hạn" pad={false}><Table rows={T('delegations')} cols={[{ key: 'from', label: 'Người uỷ quyền', render: (d) => userName(d.delegator_id) }, { key: 'to', label: 'Người nhận', render: (d) => userName(d.delegatee_id) }, { key: 'type', label: 'Phạm vi', render: (d) => `${typeName(d.type_code)} ≤ ${money(d.max_amount)}` }, { key: 'time', label: 'Hiệu lực', render: (d) => `${dt(d.start_at)} → ${dt(d.end_at)}` }, { key: 'approved', label: 'Duyệt bởi', render: (d) => userName(d.approved_by) }, { key: 'status', label: 'TT', render: (d) => <StatusBadge s={d.status} /> }, { key: 'act', label: '', render: (d) => d.status === 'active' && (d.delegator_id === u.id || canConfig) && <button className="btn-ghost px-2 py-0.5 text-xs" onClick={() => run(() => { d.status = 'revoked'; d.version++; audit('delegation.revoke', 'delegations', d.id, null, { status: 'revoked' }); persist() }, 'Đã thu hồi.')}>Thu hồi</button> }]} /></Card>}
-      <Modal open={!!del} onClose={() => setDel(null)} title="Tạo uỷ quyền" footer={<><button className="btn-ghost" onClick={() => setDel(null)}>Huỷ</button><button className="btn-primary" onClick={() => run(() => {
+      <PageHeader ui="UI-10-04" title="Cấu hình luồng và ủy quyền" subtitle="Quản trị policy phê duyệt và ủy quyền" actions={<><button className="btn-ghost" onClick={() => setDel({ delegator_id: u.id, type_code: 'purchase' })}>Tạo ủy quyền</button><button className="btn-primary" disabled={!canConfig} onClick={() => run(() => { insert('approval_policies', { code: 'POL-' + String(pols.length + 1).padStart(2, '0'), type_code: 'policy', policy_version: 0.1, min_amount: 0, max_amount: null, status: 'draft', note: 'Bản nháp — chờ BGĐ duyệt', steps: [{ name: 'COO', resolver: 'role', role: 'COO', mode: 'any' }] }); persist() }, 'Đã tạo chính sách nháp')}><Plus size={14} />Tạo chính sách</button></>} />
+      <Grid>
+        <Col>
+          <Card title="Chính sách phê duyệt" pad={false}>
+            <div className="px-[18px]"><Tabs value={tab} onChange={setTab} tabs={[{ key: 'flow', label: 'Luồng' }, { key: 'type', label: 'Loại yêu cầu' }, { key: 'del', label: 'Ủy quyền' }, { key: 'test', label: 'Kiểm thử' }]} /></div>
+            {tab === 'flow' && <><Table footer={false} rows={pols} onRow={(p) => setSelPol(p.id)} cols={[{ key: 'code', label: 'Policy' }, { key: 't', label: 'Loại yêu cầu', render: (p) => `${typeName(p.type_code)}${p.min_amount || p.max_amount ? ` (${money(p.min_amount)}–${p.max_amount ? money(p.max_amount) : '∞'})` : ''}` }, { key: 'v', label: 'Phiên bản', render: (p) => `v${p.policy_version}` }, { key: 's', label: 'Hiệu lực', render: (p) => (p.status === 'effective' ? <Pill tone="green">Hiệu lực</Pill> : <Pill tone="amber">Bản nháp</Pill>) }]} />
+              <div className="px-[18px] pb-[18px]"><div className="kicker mb-3 mt-4">Sơ đồ luồng {pol?.code}</div><Steps items={[{ icon: FileText, title: 'Requester', sub: 'Người đề nghị' }, ...(pol?.steps ?? []).map((s: any) => ({ icon: s.role === 'FIN_APPROVER' ? Wallet : CheckSquare, title: s.name.split(' (')[0], sub: s.mode === 'all' ? 'Tất cả' : 'Theo quyền' })), { icon: BarChart3, title: 'Thực hiện', sub: 'Theo dõi' }]} /><div className="mt-4"><InfoBanner>Phiên bản policy được khóa khi yêu cầu được gửi. Không chỉnh lịch sử. {pol?.note}</InfoBanner></div></div></>}
+            {tab === 'type' && <Table rows={T('approval_types')} cols={[{ key: 'code', label: 'Mã' }, { key: 'name', label: 'Tên' }, { key: 'sv', label: 'Schema', render: (t) => `v${t.schema_version}` }, { key: 'f', label: 'Trường', render: (t) => t.fields.join(', ') }, { key: 's', label: 'Trạng thái', render: (t) => <StatusBadge s={t.status} /> }, { key: 'a', label: '', render: (t) => t.status === 'draft' && canConfig && <button className="btn-ghost h-7 px-2 text-[11px]" onClick={() => run(() => { if (!pols.some((p) => p.type_code === t.code && p.status === 'effective')) throw new ApiError(422, 'NO_POLICY', 'Chưa có chính sách hiệu lực — không thể publish loại này.'); t.status = 'effective'; persist() }, 'Đã publish')}>Publish</button> }]} />}
+            {tab === 'del' && <Table rows={T('delegations')} cols={[{ key: 'f', label: 'Người giao', render: (d) => userName(d.delegator_id) }, { key: 't', label: 'Người nhận', render: (d) => userName(d.delegatee_id) }, { key: 'h', label: 'Hiệu lực', render: (d) => `${date(d.start_at).slice(0, 5)}–${date(d.end_at).slice(0, 5)}` }, { key: 's', label: 'Scope', render: (d) => `${typeName(d.type_code)} ≤ ${money(d.max_amount)}` }, { key: 'st', label: '', render: (d) => d.status === 'active' && (d.delegator_id === u.id || canConfig) ? <button className="btn-ghost h-7 px-2 text-[11px]" onClick={() => run(() => { d.status = 'revoked'; d.version++; audit('delegation.revoke', 'delegations', d.id, null, { status: 'revoked' }); persist() }, 'Đã thu hồi')}>Thu hồi</button> : <StatusBadge s={d.status} /> }]} />}
+            {tab === 'test' && <div className="px-[18px] pb-[18px] text-[12.5px]">{[30e6, 96e6, 380e6, 900e6].map((a) => { const p = policyFor({ type_code: 'purchase', amount: a } as any); return <div key={a} className="flex justify-between border-b border-ink-200 py-2"><span>Mua hàng {money(a)}</span><span>{p ? `${p.code}: ${p.steps.map((s: any) => s.name.split(' (')[0]).join(' → ')}` : 'Không có policy → deny'}</span></div> })}</div>}
+          </Card>
+          <Card title="Ủy quyền tạm thời" pad={false}><Table footer={false} rows={T('delegations').filter((d) => d.status === 'active')} empty="Không có ủy quyền đang hiệu lực." cols={[{ key: 'f', label: 'Người giao', render: (d) => userName(d.delegator_id) }, { key: 't', label: 'Người nhận', render: (d) => userName(d.delegatee_id) }, { key: 'h', label: 'Hiệu lực', render: (d) => `${date(d.start_at).slice(0, 5)}–${date(d.end_at).slice(0, 5)}` }, { key: 's', label: 'Scope', render: () => 'Theo ủy quyền đã duyệt' }]} /></Card>
+        </Col>
+        <Card title="Cấu hình bước">
+          <div className="grid grid-cols-2 gap-3"><Field label="Tên bước"><input className="input" value={step.name} onChange={(e) => setStep({ ...step, name: e.target.value })} /></Field><Field label="Actor"><input className="input" value={step.actor} onChange={(e) => setStep({ ...step, actor: e.target.value })} /></Field><Field label="Thứ tự"><input className="input" value={step.order} onChange={(e) => setStep({ ...step, order: e.target.value })} /></Field><Field label="SLA"><input className="input" value={step.sla} onChange={(e) => setStep({ ...step, sla: e.target.value })} /></Field></div>
+          <div className="mt-3"><Field label="Hạn mức / điều kiện"><textarea className="input" value={step.cond} onChange={(e) => setStep({ ...step, cond: e.target.value })} /></Field></div>
+          <div className="mt-3 flex gap-2"><button className="btn-ghost" onClick={() => toast('info', `Kiểm thử: bước "${step.name}" — actor ${step.actor}; hạn mức chưa duyệt nên bước ở trạng thái chờ cấu hình.`)}>Kiểm thử</button><button className="btn-primary" disabled={!canConfig || !pol || pol.status === 'effective'} title={pol?.status === 'effective' ? 'Policy hiệu lực không sửa trực tiếp — tạo phiên bản mới' : ''} onClick={() => run(() => { pol!.steps.push({ name: step.name, resolver: 'role', role: 'FIN_APPROVER', mode: 'any' }); pol!.version++; persist() }, 'Đã lưu nháp bước')}>Lưu nháp</button></div>
+          <p className="mt-2 text-[10.5px] text-ink-500">Chọn policy ở bảng bên trái. Policy hiệu lực không sửa trực tiếp.</p>
+        </Card>
+      </Grid>
+      <Modal open={!!del} onClose={() => setDel(null)} title="Tạo ủy quyền" footer={<><button className="btn-ghost" onClick={() => setDel(null)}>Hủy</button><button className="btn-primary" onClick={() => run(() => {
         if (!del.delegatee_id || !del.start_at || !del.end_at || !del.max_amount) throw new ApiError(422, 'VALIDATION', 'Cần người nhận, thời hạn và hạn mức.')
-        if (del.delegatee_id === u.id) throw new ApiError(422, 'VALIDATION', 'Không tự uỷ quyền cho mình.')
+        if (del.delegatee_id === u.id) throw new ApiError(422, 'VALIDATION', 'Không tự ủy quyền cho mình.')
         if (del.end_at <= del.start_at) throw new ApiError(422, 'VALIDATION', 'Thời hạn không hợp lệ.')
-        // không cấp quyền cao hơn delegator: delegator phải là approver trong ít nhất 1 policy của loại này với hạn mức ≥ max_amount
-        const pols = T('approval_policies').filter((p) => p.type_code === del.type_code && p.status === 'effective')
-        const canApprove = pols.some((p) => p.steps.some((s: any) => (s.resolver === 'role' && rolesOf(u).has(s.role)) || (s.user_ids ?? []).includes(u.id) || (s.resolver === 'dept_head' && T('departments').some((x) => x.manager_user_id === u.id))))
-        if (!canApprove) throw new ApiError(403, 'EXCEEDS_AUTHORITY', 'Bạn không có thẩm quyền duyệt loại này nên không thể uỷ quyền (không cấp quyền cao hơn người uỷ quyền).')
-        insert('delegations', { ...del, delegator_id: u.id, max_amount: Number(del.max_amount), start_at: new Date(del.start_at).toISOString(), end_at: new Date(del.end_at).toISOString(), status: 'active', approved_by: rolesOf(u).has('CEO') ? u.id : T('users').find((x) => x.code === 'ceo')!.id })
-        emit('delegation.created', 'delegation', del.delegatee_id, { title: `${u.display_name} uỷ quyền duyệt ${typeName(del.type_code)} cho bạn`, link: '/approvals/policies', recipients: [del.delegatee_id] })
-        persist(); setDel(null)
-      }, 'Đã tạo uỷ quyền.')}>Lưu</button></>}>
-        {del && <div className="grid grid-cols-2 gap-3"><div className="col-span-2"><Field label="Người nhận uỷ quyền"><UserSelect value={del.delegatee_id} onChange={(v) => setDel({ ...del, delegatee_id: v })} /></Field></div><Field label="Loại"><select className="input" value={del.type_code} onChange={(e) => setDel({ ...del, type_code: e.target.value })}>{T('approval_types').map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}</select></Field><Field label="Hạn mức tối đa (VND)"><input className="input" type="number" value={del.max_amount ?? ''} onChange={(e) => setDel({ ...del, max_amount: e.target.value })} /></Field><Field label="Từ"><input className="input" type="datetime-local" value={del.start_at ?? ''} onChange={(e) => setDel({ ...del, start_at: e.target.value })} /></Field><Field label="Đến"><input className="input" type="datetime-local" value={del.end_at ?? ''} onChange={(e) => setDel({ ...del, end_at: e.target.value })} /></Field><div className="col-span-2"><Field label="Lý do"><input className="input" value={del.reason ?? ''} onChange={(e) => setDel({ ...del, reason: e.target.value })} /></Field></div></div>}
+        const ok = pols.filter((p) => p.type_code === del.type_code && p.status === 'effective').some((p) => p.steps.some((s: any) => (s.resolver === 'role' && rolesOf(u).has(s.role)) || (s.user_ids ?? []).includes(u.id) || (s.resolver === 'dept_head' && T('departments').some((x) => x.manager_user_id === u.id))))
+        if (!ok) throw new ApiError(403, 'EXCEEDS_AUTHORITY', 'Bạn không có thẩm quyền duyệt loại này nên không thể ủy quyền.')
+        insert('delegations', { ...del, delegator_id: u.id, max_amount: Number(del.max_amount), start_at: new Date(del.start_at).toISOString(), end_at: new Date(del.end_at).toISOString(), status: 'active', approved_by: T('users').find((x) => x.code === 'ceo')!.id })
+        emit('delegation.created', 'delegation', del.delegatee_id, { title: `${u.display_name} ủy quyền duyệt ${typeName(del.type_code)} cho bạn`, link: '/approvals/policies', recipients: [del.delegatee_id] }); persist(); setDel(null)
+      }, 'Đã tạo ủy quyền')}>Lưu</button></>}>
+        {del && <div className="grid grid-cols-2 gap-3"><div className="col-span-2"><Field label="Người nhận ủy quyền *"><UserSelect value={del.delegatee_id} onChange={(v) => setDel({ ...del, delegatee_id: v })} /></Field></div><Field label="Loại"><select className="input" value={del.type_code} onChange={(e) => setDel({ ...del, type_code: e.target.value })}>{T('approval_types').map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}</select></Field><Field label="Hạn mức tối đa (VND) *"><input className="input" type="number" value={del.max_amount ?? ''} onChange={(e) => setDel({ ...del, max_amount: e.target.value })} /></Field><Field label="Từ *"><input className="input" type="datetime-local" value={del.start_at ?? ''} onChange={(e) => setDel({ ...del, start_at: e.target.value })} /></Field><Field label="Đến *"><input className="input" type="datetime-local" value={del.end_at ?? ''} onChange={(e) => setDel({ ...del, end_at: e.target.value })} /></Field></div>}
       </Modal>
     </div>
   )
