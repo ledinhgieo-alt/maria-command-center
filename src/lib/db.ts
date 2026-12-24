@@ -46,8 +46,144 @@ export function uuid(): string {
 
 export function nowIso() { return new Date().toISOString() }
 
+// ---------- chế độ chạy: demo (localStorage) | server (API + D1, đăng nhập thật) | runtime (bên trong Worker) ----------
+export type Mode = 'demo' | 'server' | 'runtime'
+let mode: Mode = 'demo'
+let serverUserId = ''
+export type AuthInfo = { state: 'demo' | 'anon' | 'authed'; providers?: string[]; dev_login?: boolean; error?: string }
+let auth: AuthInfo = { state: 'demo' }
+export function getMode() { return mode }
+export function getAuth() { return auth }
+const LOCAL_ONLY = new Set(['idempotency_keys'])
+let snapshot = new Map<string, Map<string, { v: number; j: string }>>()
+const syncErrorListeners = new Set<(msg: string) => void>()
+export function onSyncError(l: (msg: string) => void) { syncErrorListeners.add(l); return () => syncErrorListeners.delete(l) }
+const syncStateListeners = new Set<() => void>()
+let syncing = 0
+export function isSyncing() { return syncing > 0 }
+
+async function api(path: string, init?: RequestInit) {
+  const res = await fetch(path, { credentials: 'same-origin', ...init, headers: { 'content-type': 'application/json', 'x-mcc': '1', ...(init?.headers ?? {}) } })
+  const ct = res.headers.get('content-type') ?? ''
+  if (!ct.includes('application/json')) return { res, body: null as any }
+  return { res, body: await res.json() }
+}
+
+function takeSnapshot() {
+  snapshot = new Map()
+  for (const [t, rows] of Object.entries(db.tables)) {
+    if (LOCAL_ONLY.has(t)) continue
+    const m = new Map<string, { v: number; j: string }>()
+    for (const r of rows) m.set(r.id, { v: r.version, j: JSON.stringify(r) })
+    snapshot.set(t, m)
+  }
+}
+
+/** Gọi trước khi render: phát hiện có backend thật hay không. */
+export async function bootstrapBackend(): Promise<AuthInfo> {
+  try {
+    const { res, body } = await api('/api/me')
+    if (!body) { auth = { state: 'demo' }; return auth } // không có API (bản demo tĩnh)
+    mode = 'server'
+    if (res.status === 401) { auth = { state: 'anon', providers: body.providers, dev_login: body.dev_login, error: new URLSearchParams(location.search).get('auth_error') ?? undefined }; db = { tables: {}, meta: { seeded_at: nowIso(), schema: SCHEMA } }; return auth }
+    if (!res.ok) throw new Error(body?.message ?? 'Lỗi máy chủ')
+    serverUserId = body.user.id
+    await loadFromServer()
+    auth = { state: 'authed', providers: body.providers }
+    return auth
+  } catch (e) {
+    if (mode === 'server') throw e
+    auth = { state: 'demo' }
+    return auth
+  }
+}
+
+async function loadFromServer() {
+  const { res, body } = await api('/api/bootstrap')
+  if (!res.ok || !body) throw new Error(body?.message ?? 'Không tải được dữ liệu')
+  db = { tables: body.tables, meta: { seeded_at: body.loaded_at, schema: SCHEMA } }
+  takeSnapshot()
+}
+
+export async function reloadFromServer() {
+  await loadFromServer()
+  tick++
+  listeners.forEach((l) => l())
+}
+
+export async function logout() {
+  await api('/auth/logout', { method: 'POST' })
+  location.href = '/login'
+}
+
+/** Diff so với lần đồng bộ trước → gửi /api/commit. Server kiểm quyền, version, chuẩn hoá actor/time, audit. */
+let commitChain: Promise<void> = Promise.resolve()
+let commitQueued = false
+function scheduleCommit() {
+  if (commitQueued) return
+  commitQueued = true
+  queueMicrotask(() => {
+    commitQueued = false
+    commitChain = commitChain.then(sendCommit)
+  })
+}
+async function sendCommit() {
+  const changes: { table: string; id: string; base_version: number | null; data: Rec }[] = []
+  for (const [t, rows] of Object.entries(db.tables)) {
+    if (LOCAL_ONLY.has(t)) continue
+    const snap = snapshot.get(t)
+    for (const r of rows) {
+      const s = snap?.get(r.id)
+      const j = JSON.stringify(r)
+      if (!s) changes.push({ table: t, id: r.id, base_version: null, data: r })
+      else if (s.j !== j) changes.push({ table: t, id: r.id, base_version: s.v, data: r })
+    }
+  }
+  if (!changes.length) return
+  syncing++; syncStateListeners.forEach((l) => l())
+  try {
+    const { res, body } = await api('/api/commit', { method: 'POST', body: JSON.stringify({ idempotency_key: uuid(), changes }) })
+    if (!res.ok || !body) {
+      const msg = body?.message ?? `Máy chủ từ chối thay đổi (HTTP ${res.status}).`
+      if (res.status === 401) { location.href = '/login'; return }
+      syncErrorListeners.forEach((l) => l(msg + ' Dữ liệu đã được tải lại từ máy chủ.'))
+      await reloadFromServer()
+      return
+    }
+    const sent = new Map(changes.map((c) => [c.table + '/' + c.id, JSON.stringify(c.data)]))
+    for (const s of body.records as { table: string; id: string; data: Rec }[]) {
+      const rows = raw(s.table)
+      const local = rows.find((r) => r.id === s.id)
+      if (!snapshot.has(s.table)) snapshot.set(s.table, new Map())
+      if (local && JSON.stringify(local) !== sent.get(s.table + '/' + s.id)) {
+        // người dùng sửa tiếp trong lúc chờ: giữ bản local, chỉ cập nhật version để lần đồng bộ sau gửi tiếp
+        local.version = s.data.version
+        snapshot.get(s.table)!.set(s.id, { v: s.data.version, j: JSON.stringify(s.data) })
+        scheduleCommit()
+        continue
+      }
+      if (local) { for (const k of Object.keys(local)) if (!(k in s.data)) delete local[k]; Object.assign(local, s.data) } else rows.push(s.data)
+      snapshot.get(s.table)!.set(s.id, { v: s.data.version, j: JSON.stringify(local ?? s.data) })
+    }
+    tick++
+    listeners.forEach((l) => l())
+  } catch {
+    syncErrorListeners.forEach((l) => l('Mất kết nối máy chủ — thay đổi chưa được lưu. Đang tải lại.'))
+    try { await reloadFromServer() } catch { /* offline */ }
+  } finally { syncing--; syncStateListeners.forEach((l) => l()) }
+}
+
+/** Dùng bên trong Worker: nạp dữ liệu đã đọc từ D1 và đặt người dùng của request. */
+export function __runtimeLoad(tables: Record<string, Rec[]>, userId: string) {
+  mode = 'runtime'
+  serverUserId = userId
+  db = { tables, meta: { seeded_at: nowIso(), schema: SCHEMA } }
+}
+export function __runtimeTables() { return db.tables }
+
 function init() {
   if (db) return
+  if (mode !== 'demo') { db = { tables: {}, meta: { seeded_at: nowIso(), schema: SCHEMA } }; return }
   const raw = storageGet(KEY)
   if (raw) {
     try {
@@ -60,12 +196,15 @@ function init() {
 }
 
 export function persist() {
-  storageSet(KEY, JSON.stringify(db))
+  if (mode === 'runtime') return
+  if (mode === 'demo') storageSet(KEY, JSON.stringify(db))
   tick++
   listeners.forEach((l) => l())
+  if (mode === 'server') scheduleCommit()
 }
 
 export function resetDemo() {
+  if (mode !== 'demo') throw new ApiError(403, 'NOT_DEMO', 'Môi trường vận hành không cho phép khôi phục dữ liệu demo.')
   db = { tables: buildSeed() as any, meta: { seeded_at: nowIso(), schema: SCHEMA } }
   persist()
 }
@@ -114,12 +253,14 @@ export function mustFind(table: string, id: string): Rec {
 // ---------- session (persona demo, không cần đăng nhập) ----------
 export function getSessionUserId(): string {
   init()
+  if (mode !== 'demo') return serverUserId
   const s = storageGet(SESSION_KEY)
   const users = raw('users')
   if (s && users.some((u) => u.id === s && u.status === 'active')) return s
   return users.find((u) => u.code === 'coo')!.id
 }
 export function setSessionUser(id: string) {
+  if (mode !== 'demo') throw new ApiError(403, 'NOT_DEMO', 'Môi trường vận hành: đổi vai trò bằng cách đăng nhập tài khoản khác.')
   storageSet(SESSION_KEY, id)
   persist()
 }

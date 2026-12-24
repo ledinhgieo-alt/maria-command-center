@@ -1,8 +1,29 @@
 {
-  "name": "maria-command-center",
+  // MARIA COMMAND CENTER — bản vận hành: Worker API + D1 + giao diện tĩnh.
+  // Bản demo tĩnh (không backend) dùng wrangler.demo.jsonc.
+  "name": "maria-command-center-app",
+  "main": "worker/index.ts",
   "compatibility_date": "2025-06-01",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  }
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/auth/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mcc-prod",
+      // Thay bằng ID thật sau khi chạy: npx wrangler d1 create mcc-prod
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "OIDC_PROVIDER_NAME": "Google Workspace",
+    "OIDC_ISSUER": "https://accounts.google.com",
+    "ALLOWED_EMAIL_DOMAINS": "",
+    "SESSION_TTL_HOURS": "12"
+  },
+  "observability": { "enabled": true }
 }

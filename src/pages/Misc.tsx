@@ -1,7 +1,7 @@
 import { Component, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ArrowRight, BookOpen, Calendar, CheckSquare, Clock, FileText, Folder, Lock, RefreshCw, Search, ShieldCheck, Sun, Target, Wallet } from 'lucide-react'
-import { find, insert, nowIso, persist, raw, setSessionUser, T, useDB } from '../lib/db'
+import { find, getAuth, insert, nowIso, persist, raw, setSessionUser, T, useDB } from '../lib/db'
 import { check, me, ROLE_LABEL, rolesOf, scoped, userName } from '../lib/rbac'
 import { searchDocs, norm } from './Knowledge'
 import { companyOkrProgress, taskStats } from '../lib/metrics'
@@ -23,6 +23,35 @@ export function ExceptionList({ limit = 3 }: { limit?: number }) {
   const ex = topExceptions(limit)
   if (!ex.length) return <Empty text="Không có ngoại lệ trong phạm vi của bạn." />
   return <>{ex.map((e) => <ListRow key={e.id} to={e.to} icon={e.sev === 'critical' ? AlertTriangle : e.sev === 'high' ? Wallet : Clock} tone={e.sev === 'critical' ? 'red' : 'amber'} title={`${e.code} · ${e.title}`} sub={e.sub} right={<Pill tone={SEV_PILL[e.sev][0]}>{SEV_PILL[e.sev][1]}</Pill>} />)}</>
+}
+
+const AUTH_ERR: Record<string, string> = {
+  not_provisioned: 'Email này chưa được cấp tài khoản trong MARIA COMMAND CENTER. Liên hệ quản trị IT.',
+  disabled: 'Tài khoản đã bị vô hiệu hoá.',
+  domain_not_allowed: 'Chỉ chấp nhận email thuộc tên miền doanh nghiệp.',
+  not_configured: 'Máy chủ chưa cấu hình đăng nhập SSO (OIDC).',
+  provider_denied: 'Bạn đã huỷ hoặc nhà cung cấp từ chối đăng nhập.',
+  state_invalid: 'Phiên đăng nhập hết hạn — vui lòng thử lại.',
+  email_unverified: 'Email chưa được xác minh bởi nhà cung cấp.',
+}
+function SsoPanel() {
+  const a = getAuth()
+  const [code, setCode] = useState('coo')
+  return <>
+    <h2 className="text-[30px] font-bold text-ink-800">Đăng nhập</h2>
+    <p className="mt-3 text-[13px] text-ink-500">Sử dụng tài khoản doanh nghiệp được cấp quyền.</p>
+    <div className="mt-8 space-y-4">
+      {a.error && <InfoBanner tone="danger">{AUTH_ERR[a.error] ?? 'Đăng nhập không thành công. Vui lòng thử lại.'}</InfoBanner>}
+      {a.providers?.length ? <a className="btn-primary h-11 w-full" href="/auth/login">Đăng nhập bằng {a.providers[0]} <ArrowRight size={15} /></a> : <InfoBanner tone="warn">Máy chủ chưa cấu hình SSO. Quản trị cần đặt OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET.</InfoBanner>}
+      {a.dev_login && <div className="rounded-lg border border-dashed border-warnc-fg/40 p-3">
+        <div className="text-[11.5px] font-semibold text-warnc-fg">Đăng nhập dev (chỉ trên localhost)</div>
+        <div className="mt-2 flex flex-wrap gap-1.5">{['ceo', 'coo', 'sales', 'staff', 'fin', 'lab', 'it', 'orgb'].map((c) => <a key={c} className="rounded-full border border-ink-200 px-2.5 py-1 text-[11px] hover:bg-brand-50" href={`/auth/dev?code=${c}`}>{c}</a>)}</div>
+        <div className="mt-2 flex gap-2"><input className="input" value={code} onChange={(e) => setCode(e.target.value)} placeholder="mã người dùng" /><a className="btn-ghost" href={`/auth/dev?code=${encodeURIComponent(code)}`}>Vào</a></div>
+      </div>}
+      <InfoBanner>Phiên đăng nhập được lưu trên máy chủ (cookie HttpOnly), tự hết hạn và có thể bị quản trị thu hồi.</InfoBanner>
+      <div className="text-[11px] text-ink-500">UI-G-02</div>
+    </div>
+  </>
 }
 
 // UI-G-01 — App shell và điều hướng (trang chủ)
@@ -71,6 +100,8 @@ export function Login() {
   useEffect(() => setCurrentUi('UI-G-02'), [])
   const people = raw('users')
   const pick = (id: string) => { setSessionUser(id); toast('info', 'Đã vào hệ thống (demo)'); nav('/') }
+  const a = getAuth()
+  if (a.state === 'authed') return <Navigate to="/" replace />
   return (
     <div className="grid min-h-screen grid-cols-1 bg-white lg:grid-cols-2">
       <div className="relative hidden overflow-hidden bg-brand-800 p-16 text-white lg:flex lg:flex-col">
@@ -86,7 +117,7 @@ export function Login() {
       <div className="flex items-center justify-center px-6 py-16">
         <div className="w-full max-w-[390px]">
           <div className="mb-8 lg:hidden"><Logo light={false} /></div>
-          {step === 'login' && <>
+          {a.state === 'anon' ? <SsoPanel /> : <>{step === 'login' && <>
             <h2 className="text-[30px] font-bold text-ink-800">Đăng nhập</h2>
             <p className="mt-3 text-[13px] text-ink-500">Sử dụng tài khoản doanh nghiệp được cấp quyền.</p>
             <div className="mt-8 space-y-4">
@@ -120,7 +151,7 @@ export function Login() {
               ))}
             </div>
             <button className="btn-ghost mt-3 w-full" onClick={() => setStep('login')}>Quay lại</button>
-          </>}
+          </>}</>}
         </div>
       </div>
     </div>

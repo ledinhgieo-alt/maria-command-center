@@ -64,5 +64,13 @@ docs/spec/traceability.csv   200 CC → màn hình/route/test
 docs/adr/0001-stack.md       quyết định kiến trúc bản demo
 ```
 
+## Bản vận hành (backend + đăng nhập SSO)
+
+Ngoài bản demo, dự án có backend thật: Cloudflare Worker (`worker/`) + CSDL D1 (`migrations/`) + đăng nhập SSO chuẩn OpenID Connect (Google Workspace / Microsoft 365). Máy chủ kiểm tra quyền, luồng trạng thái, phê duyệt, phân tách nhiệm vụ và version cho mọi thao tác, kèm nhật ký append-only. Giao diện tự nhận biết: có máy chủ thì yêu cầu đăng nhập, không có thì chạy chế độ demo.
+
+- Chạy thử trên máy: `npm run dev:api`, xem chi tiết trong [docs/TRIEN_KHAI_VAN_HANH.md](docs/TRIEN_KHAI_VAN_HANH.md)
+- Triển khai production: `npm run deploy`, theo các bước trong tài liệu trên
+- Triển khai bản demo tĩnh: `npm run deploy:demo`
+
 ## Giới hạn & bước tiếp theo lên production
 Xem `docs/adr/0001-stack.md`: chuyển service layer lên API + PostgreSQL/RLS, SSO/MFA, worker outbox, connector thật (MISA, OMS, WMS…), chọn nhà cung cấp AI, UAT theo checklist mục 13 của đặc tả.

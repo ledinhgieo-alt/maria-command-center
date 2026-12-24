@@ -1,7 +1,9 @@
 import type React from 'react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { Layout } from './components/Layout'
-import { Toasts } from './components/ui'
+import { Toasts, toast } from './components/ui'
+import { getAuth, onSyncError } from './lib/db'
+import { useEffect } from 'react'
 import * as D from './pages/Dashboard'
 import * as S from './pages/Strategy'
 import * as O from './pages/Okrs'
@@ -48,6 +50,9 @@ const routes: [string, React.ReactElement][] = [
 
 export default function App() {
   const loc = useLocation()
+  useEffect(() => { const off = onSyncError((m) => toast('err', m)); return () => { off() } }, [])
+  const auth = getAuth()
+  if (auth.state === 'anon') return <><MS.Login /><Toasts /></>
   return (
     <Layout>
       <MS.ErrorBoundary resetKey={loc.pathname}>

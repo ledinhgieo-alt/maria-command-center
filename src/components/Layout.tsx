@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { Bell, ChevronDown, ChevronRight, LayoutGrid, Menu, RotateCcw, Search, X, Compass, Target, CheckSquare, Folder, Building2, CalendarDays, MessageSquare, BarChart3, FileText, AlertTriangle, RefreshCw, Wallet, Users, BookOpen, Sun, ShieldCheck, ListTree, HelpCircle, UserCircle } from 'lucide-react'
-import { find, getSessionUserId, raw, resetDemo, setSessionUser, T, useDB } from '../lib/db'
+import { Bell, ChevronDown, ChevronRight, LayoutGrid, Menu, RotateCcw, Search, X, Compass, Target, CheckSquare, Folder, Building2, CalendarDays, MessageSquare, BarChart3, FileText, AlertTriangle, RefreshCw, Wallet, Users, BookOpen, Sun, ShieldCheck, ListTree, HelpCircle, UserCircle, LogOut } from 'lucide-react'
+import { find, getMode, getSessionUserId, logout, raw, resetDemo, setSessionUser, T, useDB } from '../lib/db'
 import { me, ROLE_LABEL, rolesOf } from '../lib/rbac'
 import { toast, useCurrentUi } from './ui'
 import spec from '../data/spec.json'
@@ -101,15 +101,17 @@ function UserMenu() {
   const u = me()
   useEffect(() => { const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }; document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h) }, [])
   const personas = raw('users')
+  const server = getMode() === 'server'
   return (
     <div className="relative" ref={ref}>
-      <button onClick={() => setOpen(!open)} className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-ink-50" aria-haspopup="menu" aria-expanded={open} aria-label="Tài khoản và vai trò demo">
+      <button onClick={() => setOpen(!open)} className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-ink-50" aria-haspopup="menu" aria-expanded={open} aria-label="Tài khoản">
         <span className="grid h-[34px] w-[34px] place-items-center rounded-full bg-[#e3efe6] text-[11px] font-bold text-brand-800">{roleShort(u)}</span>
         <span className="hidden text-left leading-tight md:block"><span className="block text-[12.5px] font-semibold text-ink-800">{u.display_name}</span><span className="block text-[10.5px] text-ink-500">{roleShort(u)} · {find('organizations', u.org_id)?.code}</span></span>
         <ChevronDown size={14} className="text-ink-500" />
       </button>
       {open && (
         <div className="absolute right-0 top-12 z-40 w-[320px] rounded-xl border border-ink-200 bg-white p-2 shadow-xl" role="menu">
+          {server ? <div className="px-2 pb-2 pt-1"><div className="text-[12.5px] font-semibold">{u.display_name}</div><div className="text-[11px] text-ink-500">{u.email} · {Array.from(rolesOf(u)).map((r) => ROLE_LABEL[r] ?? r).join(', ')}</div></div> : <>
           <div className="px-2 pb-2 pt-1 text-[10.5px] font-bold tracking-[0.1em] text-ink-500">ĐỔI VAI TRÒ DEMO (KHÔNG CẦN ĐĂNG NHẬP)</div>
           <div className="max-h-[360px] overflow-y-auto">
             {personas.map((p) => (
@@ -121,9 +123,10 @@ function UserMenu() {
               </button>
             ))}
           </div>
+          </>}
           <div className="mt-1 flex gap-2 border-t border-ink-200 px-1 pt-2">
             <Link to="/profile" onClick={() => setOpen(false)} className="btn-ghost h-8 flex-1"><UserCircle size={14} />Hồ sơ</Link>
-            <button className="btn-ghost h-8 flex-1" onClick={() => { if (confirm('Khôi phục toàn bộ dữ liệu demo về trạng thái ban đầu?')) { resetDemo(); setOpen(false); toast('ok', 'Đã khôi phục dữ liệu demo') } }}><RotateCcw size={13} />Khôi phục demo</button>
+            {server ? <button className="btn-ghost h-8 flex-1" onClick={() => logout()}><LogOut size={13} />Đăng xuất</button> : <button className="btn-ghost h-8 flex-1" onClick={() => { if (confirm('Khôi phục toàn bộ dữ liệu demo về trạng thái ban đầu?')) { resetDemo(); setOpen(false); toast('ok', 'Đã khôi phục dữ liệu demo') } }}><RotateCcw size={13} />Khôi phục demo</button>}
           </div>
         </div>
       )}
@@ -175,7 +178,7 @@ function Footer() {
   const ts = `${d.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })} · ${d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`
   return (
     <footer className="mx-4 mt-8 flex flex-wrap justify-between gap-2 border-t border-ink-200 py-4 text-[10.5px] text-ink-500 lg:mx-7">
-      <span><span className="mr-1 text-brand-500">●</span>Dữ liệu minh họa · {ts}</span>
+      <span><span className="mr-1 text-brand-500">●</span>{getMode() === 'server' ? 'Dữ liệu vận hành' : 'Dữ liệu minh họa'} · {ts}</span>
       <span>{ui} · MARIA COMMAND CENTER · V2.0</span>
     </footer>
   )
