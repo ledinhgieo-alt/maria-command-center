@@ -1,5 +1,5 @@
 {
-  "name": "maria-command-center",
+  "name": "maria-command-center-demo",
   "compatibility_date": "2025-06-01",
   "assets": {
     "directory": "./dist",
