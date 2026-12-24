@@ -14,8 +14,8 @@
     {
       "binding": "DB",
       "database_name": "mcc-prod",
-      // Thay bằng ID thật sau khi chạy: npx wrangler d1 create mcc-prod
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // D1 production (tài khoản Cloudflare của công ty)
+      "database_id": "39ae31f7-5e67-4add-aed0-eb7f2ce3a87f",
       "migrations_dir": "migrations"
     }
   ],
